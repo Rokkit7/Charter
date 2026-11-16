@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+    exportManifest,
+    initialState,
+    openImages,
+    parseSavedState,
+    recordDecision,
+    undoDecision,
+} from '../src/domain/labeling.ts';
+
+const images = [
+    { id: 'a', file_name: 'images/a.png' },
+    { id: 'b', file_name: 'images/b.png' },
+];
+const decision = (changes = {}) => ({
+    image_id: 'a',
+    label: 'chart',
+    high_quality: false,
+    taxonomy_id: null,
+    taxonomy_version: null,
+    pitfall_ids: [],
+    operation_id: 'op-1',
+    updated_at: '2026-11-15T12:00:00Z',
+    ...changes,
+});
+
+test('high quality exports the specified schema; undo reopens the image and removes its export', () => {
+    const state = recordDecision(initialState, decision({ high_quality: true }));
+    assert.deepEqual(
+        openImages(images, state).map((i) => i.id),
+        ['b'],
+    );
+    assert.deepEqual(JSON.parse(exportManifest(images, state)), {
+        file_name: 'images/a.png',
+        label: 'chart',
+        high_quality: true,
+        taxonomy_id: null,
+        taxonomy_version: null,
+        pitfall_ids: [],
+    });
+    const undone = undoDecision(state);
+    assert.equal(exportManifest(images, undone), '');
+    assert.equal(openImages(images, undone).length, 2);
+});
+test('retries are idempotent and conflicting reuse of an operation ID is rejected', () => {
+    const d = decision();
+    const state = recordDecision(initialState, d);
+    assert.equal(recordDecision(state, d), state);
+    assert.throws(() => recordDecision(state, { ...d, label: 'no_chart' }));
+});
+test('replacement keeps exactly one current label per image', () => {
+    const state = recordDecision(
+        recordDecision(initialState, decision()),
+        decision({
+            operation_id: 'op-2',
+            label: 'no_chart',
+        }),
+    );
+    assert.equal(state.decisions.length, 1);
+    assert.equal(JSON.parse(exportManifest(images, state)).label, 'no_chart');
+});
+test('quality and pitfall invariants are enforced', () => {
+    assert.throws(() =>
+        recordDecision(initialState, decision({ label: 'no_chart', high_quality: true })),
+    );
+    assert.throws(() => recordDecision(initialState, decision({ pitfall_ids: ['p'] })));
+    assert.throws(() =>
+        recordDecision(initialState, decision({ taxonomy_id: 't', taxonomy_version: '1' })),
+    );
+    assert.throws(() =>
+        recordDecision(
+            initialState,
+            decision({
+                taxonomy_id: 't',
+                taxonomy_version: '1',
+                pitfall_ids: ['p', 'p'],
+            }),
+        ),
+    );
+    assert.throws(() =>
+        recordDecision(
+            initialState,
+            decision({
+                label: 'no_chart',
+                taxonomy_id: 't',
+                taxonomy_version: '1',
+                pitfall_ids: ['p'],
+            }),
+        ),
+    );
+});
+test('taxonomy preferences do not rewrite historical taxonomy IDs or versions', () => {
+    const d = decision({
+        taxonomy_id: 'demo-ll',
+        taxonomy_version: 'demo-1',
+        pitfall_ids: ['p1', 'p2'],
+    });
+    const state = { ...recordDecision(initialState, d), activeTaxonomy: 'demo-lo' };
+    const row = JSON.parse(exportManifest(images, state));
+    assert.equal(row.taxonomy_id, 'demo-ll');
+    assert.deepEqual(row.pitfall_ids, ['p1', 'p2']);
+    assert.equal(exportManifest(images, undoDecision(state)), '');
+});
+test('session skipping leaves the export and progress untouched', () => {
+    assert.deepEqual(
+        openImages(images, initialState, ['a']).map((i) => i.id),
+        ['b'],
+    );
+    assert.equal(exportManifest(images, initialState), '');
+    assert.equal(initialState.decisions.length, 0);
+});
+test('saved state round trips; corrupt and duplicate saved data fail without resetting progress', () => {
+    const state = recordDecision(initialState, decision());
+    assert.deepEqual(parseSavedState(JSON.stringify(state)), state);
+    assert.throws(() => parseSavedState('{bad json'));
+    assert.throws(() => parseSavedState(JSON.stringify({ ...state, version: 2 })));
+    assert.throws(() =>
+        parseSavedState(
+            JSON.stringify({
+                ...state,
+                decisions: [...state.decisions, ...state.decisions],
+            }),
+        ),
+    );
+    assert.throws(() =>
+        parseSavedState(
+            JSON.stringify({ ...state, decisions: [decision({ high_quality: 'yes' })] }),
+        ),
+    );
+});
+test('unlabeled images never appear in a manifest', () => {
+    const state = recordDecision(initialState, decision());
+    const lines = exportManifest(images, state).trim().split('\n');
+    assert.equal(lines.length, 1);
+    assert.equal(JSON.parse(lines[0]).file_name, 'images/a.png');
+});
