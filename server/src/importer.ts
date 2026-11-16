@@ -1,3 +1,5 @@
+import { serverCopy, cliCopy } from './content/en.ts';
+import { sql } from './persistence/sql.ts';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
 import { extname, join, relative, resolve, sep } from 'node:path';
@@ -43,12 +45,12 @@ export async function importDataset(
 ) {
     requireValue(
         input.source && input.revision && input.name,
-        'Source, revision, and name are required.',
+        serverCopy.sourceRevisionAndNameAreRequired,
     );
     const root = await realpath(input.directory);
     requireValue(
         resolve(storage) !== root && !resolve(storage).startsWith(root + sep),
-        'Image storage must be outside the imported source directory.',
+        serverCopy.imageStorageMustBeOutsideThe,
     );
     const paths: string[] = [];
 
@@ -63,7 +65,7 @@ export async function importDataset(
 
     await walk(root);
     paths.sort();
-    requireValue(paths.length, 'No PNG, JPEG, or WebP images were found.');
+    requireValue(paths.length, serverCopy.noPNGJPEGOrWebPImages);
     await mkdir(storage, { recursive: true });
     const datasetId = digest(`${input.source}\n${input.revision}`);
     const records: {
@@ -77,51 +79,47 @@ export async function importDataset(
     const errors: string[] = [];
     for (const [index, path] of paths.entries()) {
         const verified = await realpath(path);
-        requireValue(verified.startsWith(root + sep), 'Image path escapes the source directory.');
+        requireValue(
+            verified.startsWith(root + sep),
+            serverCopy.imagePathEscapesTheSourceDirectory,
+        );
         const name = `images/${relative(root, path).split(sep).join('/')}`;
         const bytes = await readFile(path);
         const type = mime(bytes);
         if (!type) {
-            errors.push(`${name}: invalid or unsupported image`);
+            errors.push(cliCopy.invalidImage(name));
             continue;
         }
         const checksum = digest(bytes);
         const id = digest(`${datasetId}\n${name}`);
-        const existing = db.prepare('SELECT checksum FROM images WHERE id=?').get(id) as
+        const existing = db.prepare(sql.existingImageChecksum).get(id) as
             | {
                   checksum: string;
               }
             | undefined;
-        requireValue(
-            !existing || existing.checksum === checksum,
-            `Source revision changed at ${name}. Import a new revision instead.`,
-        );
+        requireValue(!existing || existing.checksum === checksum, cliCopy.revisionChanged(name));
         const storageName = `${checksum}${extname(path).toLowerCase()}`;
         await copyFile(path, resolve(storage, storageName));
         records.push({ id, name, storageName, checksum, type, index });
     }
-    requireValue(records.length, 'No valid images were found.');
+    requireValue(records.length, serverCopy.noValidImagesWereFound);
     // Immutable revisions must not silently lose images on a repeated import.
-    const known = db.prepare('SELECT id FROM images WHERE dataset_id=?').all(datasetId) as {
+    const known = db.prepare(sql.existingDatasetImages).all(datasetId) as {
         id: string;
     }[];
     requireValue(
         !known.length || known.length === records.length,
-        'This revision changed its image count. Use a new revision.',
+        serverCopy.thisRevisionChangedItsImageCount,
     );
     requireValue(
         known.every((row) => records.some((record) => record.id === row.id)),
-        'This revision is missing previously imported images. Restore them or use a new revision.',
+        serverCopy.thisRevisionIsMissingPreviouslyImported,
     );
-    db.exec('BEGIN IMMEDIATE');
+    db.exec(sql.beginTransaction);
     try {
-        db.prepare('UPDATE datasets SET active=0').run();
-        db.prepare(
-            'INSERT INTO datasets VALUES(?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET active=1',
-        ).run(datasetId, input.name, input.source, input.revision);
-        const insert = db.prepare(
-            'INSERT INTO images VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-        );
+        db.prepare(sql.deactivateDatasets).run();
+        db.prepare(sql.activateDataset).run(datasetId, input.name, input.source, input.revision);
+        const insert = db.prepare(sql.registerImage);
         for (const row of records)
             insert.run(
                 row.id,
@@ -132,9 +130,9 @@ export async function importDataset(
                 row.type,
                 row.index,
             );
-        db.exec('COMMIT');
+        db.exec(sql.commitTransaction);
     } catch (error) {
-        db.exec('ROLLBACK');
+        db.exec(sql.rollbackTransaction);
         throw error;
     }
     return { datasetId, imported: records.length, errors };

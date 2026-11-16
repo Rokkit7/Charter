@@ -1,25 +1,28 @@
+import { securityPolicy } from '../config/security.ts';
+import { serverCopy } from '../content/en.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { requireValue, ServiceError } from '../errors.ts';
 
 export async function body(request: IncomingMessage) {
     if (!request.headers['content-type']?.startsWith('application/json'))
-        throw new ServiceError(415, 'content_type', 'JSON is required.');
+        throw new ServiceError(415, 'content_type', serverCopy.jSONIsRequired);
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of request) {
         size += chunk.length;
-        if (size > 64 * 1024) throw new ServiceError(413, 'too_large', 'Request is too large.');
+        if (size > securityPolicy.requests.maxJsonBytes)
+            throw new ServiceError(413, 'too_large', serverCopy.requestIsTooLarge);
         chunks.push(Buffer.from(chunk));
     }
     try {
         const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         requireValue(
             value && typeof value === 'object' && !Array.isArray(value),
-            'A JSON object is required.',
+            serverCopy.aJSONObjectIsRequired,
         );
         return value as Record<string, unknown>;
     } catch {
-        throw new ServiceError(400, 'json', 'Invalid JSON.');
+        throw new ServiceError(400, 'json', serverCopy.invalidJSON);
     }
 }
 

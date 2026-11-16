@@ -1,11 +1,14 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { accountPolicy } from '../../src/config/account-policy.ts';
+import { securityPolicy } from './config/security.ts';
+import { hashPassword, verifyPassword, dummyPasswordHash } from './passwords.ts';
+import { serverCopy } from './content/en.ts';
+import { sql } from './persistence/sql.ts';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Account } from '../../src/domain/workspace.ts';
 import type { ManagedAccount, NewAccount } from '../../src/domain/accounts.ts';
 import { requireValue, ServiceError } from './errors.ts';
 
-const derive = promisify(scrypt);
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 type AccountRow = Account & { active: number; password_hash: string };
 
@@ -16,30 +19,52 @@ export class AuthService {
         this.db = db;
     }
 
-    async createAccount(email: string, password: string, role: Account['role']) {
+    async createInitialAdmin(email: string, password: string) {
+        if (this.db.prepare(sql.activeAdministrator).get())
+            throw new ServiceError(
+                409,
+                'admin_exists',
+                serverCopy.anActiveAdministratorAlreadyExistsSign,
+            );
+        return this.createAccount(email, password, 'admin', true);
+    }
+
+    async createAccount(
+        email: string,
+        password: string,
+        role: Account['role'],
+        initialAdminOnly = false,
+    ) {
         email = email.trim().toLowerCase();
         requireValue(
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254,
-            'A valid email is required.',
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+                email.length <= accountPolicy.emailMaxLength,
+            serverCopy.aValidEmailIsRequired,
         );
         requireValue(
-            password.length >= 12 && password.length <= 256,
-            'Password must contain 12–256 characters.',
+            password.length >= accountPolicy.passwordMinLength &&
+                password.length <= accountPolicy.passwordMaxLength,
+            serverCopy.passwordMustContain12256Characters,
         );
-        requireValue(role === 'admin' || role === 'labeler', 'Invalid account role.');
-        const salt = randomBytes(16).toString('hex');
-        const hash = ((await derive(password, salt, 64)) as Buffer).toString('hex');
+        requireValue(role === 'admin' || role === 'labeler', serverCopy.invalidAccountRole);
+        const encoded = await hashPassword(password);
         const account = { id: randomUUID(), email, role };
         try {
-            this.db
-                .prepare('INSERT INTO accounts(id,email,password_hash,role) VALUES(?,?,?,?)')
-                .run(account.id, email, `${salt}:${hash}`, role);
+            const created = this.db
+                .prepare(initialAdminOnly ? sql.createInitialAdmin : sql.createAccount)
+                .run(account.id, email, encoded, role);
+            if (created.changes !== 1)
+                throw new ServiceError(
+                    409,
+                    'admin_exists',
+                    serverCopy.anActiveAdministratorAlreadyExistsSign,
+                );
         } catch (error) {
-            if (this.db.prepare('SELECT id FROM accounts WHERE email=?').get(email))
+            if (this.db.prepare(sql.accountIdByEmail).get(email))
                 throw new ServiceError(
                     409,
                     'account_exists',
-                    'An account with this email already exists.',
+                    serverCopy.anAccountWithThisEmailAlready,
                 );
             throw error;
         }
@@ -47,45 +72,54 @@ export class AuthService {
     }
 
     async login(email: string, password: string) {
-        const row = this.db
-            .prepare('SELECT * FROM accounts WHERE email=?')
-            .get(email.trim().toLowerCase()) as AccountRow | undefined;
-        // Derive even for an unknown email to avoid a fast account-enumeration path.
-        const [salt, stored] = (row?.password_hash ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`).split(
-            ':',
+        const row = this.db.prepare(sql.credentialsByEmail).get(email.trim().toLowerCase()) as
+            AccountRow | undefined;
+        const verification = await verifyPassword(
+            password,
+            row?.password_hash ?? dummyPasswordHash,
         );
-        const actual = (await derive(password, salt, 64)) as Buffer;
-        if (!row?.active || !timingSafeEqual(Buffer.from(stored, 'hex'), actual))
-            throw new ServiceError(401, 'credentials', 'Email or password is incorrect.');
-        const token = randomBytes(32).toString('base64url');
-        this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-        this.db
-            .prepare('INSERT INTO sessions VALUES(?,?,?)')
-            .run(tokenHash(token), row.id, Date.now() + 7 * 86400_000);
+        if (!row?.active || !verification.valid)
+            throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+        if (verification.needsUpgrade) {
+            const upgraded = await hashPassword(password);
+            const result = this.db
+                .prepare(sql.upgradePasswordHash)
+                .run(upgraded, row.id, row.password_hash);
+            if (result.changes !== 1)
+                throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+            row.password_hash = upgraded;
+        }
+        const token = randomBytes(securityPolicy.session.tokenBytes).toString('base64url');
+        this.db.prepare(sql.deleteExpiredSessions).run(Date.now());
+        const issued = this.db
+            .prepare(sql.issueSession)
+            .run(
+                tokenHash(token),
+                Date.now() + securityPolicy.session.lifetimeMs,
+                row.id,
+                row.password_hash,
+            );
+        if (issued.changes !== 1)
+            throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
         return { token, account: { id: row.id, email: row.email, role: row.role } };
     }
 
     authenticate(token: string | undefined): Account {
         const row = token
-            ? (this.db
-                  .prepare(
-                      'SELECT a.id,a.email,a.role FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>? AND a.active=1',
-                  )
-                  .get(tokenHash(token), Date.now()) as Account | undefined)
+            ? (this.db.prepare(sql.authenticatedAccount).get(tokenHash(token), Date.now()) as
+                  Account | undefined)
             : undefined;
-        if (!row) throw new ServiceError(401, 'unauthorized', 'Sign in to open your workspace.');
+        if (!row) throw new ServiceError(401, 'unauthorized', serverCopy.signInToOpenYourWorkspace);
         return row;
     }
 
     logout(token: string) {
-        this.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash(token));
+        this.db.prepare(sql.deleteSession).run(tokenHash(token));
     }
 
     listAccounts(actor: Account): ManagedAccount[] {
         this.requireAdmin(actor);
-        const rows = this.db
-            .prepare('SELECT id,email,role,active FROM accounts ORDER BY email')
-            .all() as (Account & {
+        const rows = this.db.prepare(sql.listAccounts).all() as (Account & {
             active: number;
         })[];
         return rows.map((row) => ({ ...row, active: row.active === 1 }));
@@ -98,10 +132,9 @@ export class AuthService {
 
     revokeAccount(actor: Account, id: string) {
         this.requireAdmin(actor);
-        requireValue(actor.id !== id, 'You cannot revoke your own account.');
-        const row = this.db.prepare('SELECT email FROM accounts WHERE id=?').get(id) as
-            { email: string } | undefined;
-        if (!row) throw new ServiceError(404, 'not_found', 'Account was not found.');
+        requireValue(actor.id !== id, serverCopy.youCannotRevokeYourOwnAccount);
+        const row = this.db.prepare(sql.accountEmailById).get(id) as { email: string } | undefined;
+        if (!row) throw new ServiceError(404, 'not_found', serverCopy.accountWasNotFound);
         this.revoke(row.email);
     }
 
@@ -112,58 +145,48 @@ export class AuthService {
         newPassword: string,
     ) {
         requireValue(
-            newPassword.length >= 12 && newPassword.length <= 256,
-            'Password must contain 12–256 characters.',
+            newPassword.length >= accountPolicy.passwordMinLength &&
+                newPassword.length <= accountPolicy.passwordMaxLength,
+            serverCopy.passwordMustContain12256Characters,
         );
-        requireValue(currentPassword !== newPassword, 'Choose a different password.');
-        const row = this.db
-            .prepare('SELECT password_hash FROM accounts WHERE id=? AND active=1')
-            .get(account.id) as
+        requireValue(currentPassword !== newPassword, serverCopy.chooseADifferentPassword);
+        const row = this.db.prepare(sql.activePasswordHash).get(account.id) as
             | {
                   password_hash: string;
               }
             | undefined;
-        if (!row) throw new ServiceError(401, 'unauthorized', 'Sign in again.');
-        const [salt, stored] = row.password_hash.split(':');
-        const actual = (await derive(currentPassword, salt, 64)) as Buffer;
-        if (!timingSafeEqual(Buffer.from(stored, 'hex'), actual))
-            throw new ServiceError(400, 'credentials', 'Current password is incorrect.');
-        const nextSalt = randomBytes(16).toString('hex');
-        const nextHash = ((await derive(newPassword, nextSalt, 64)) as Buffer).toString('hex');
-        this.db.exec('BEGIN IMMEDIATE');
+        if (!row) throw new ServiceError(401, 'unauthorized', serverCopy.signInAgain);
+        if (!(await verifyPassword(currentPassword, row.password_hash)).valid)
+            throw new ServiceError(400, 'credentials', serverCopy.currentPasswordIsIncorrect);
+        const encoded = await hashPassword(newPassword);
+        this.db.exec(sql.beginTransaction);
         try {
             const result = this.db
-                .prepare(
-                    'UPDATE accounts SET password_hash=? WHERE id=? AND password_hash=? AND active=1',
-                )
-                .run(`${nextSalt}:${nextHash}`, account.id, row.password_hash);
+                .prepare(sql.replacePasswordHash)
+                .run(encoded, account.id, row.password_hash);
             if (result.changes !== 1)
                 throw new ServiceError(
                     409,
                     'account_changed',
-                    'Account changed. Sign in again before updating the password.',
+                    serverCopy.accountChangedSignInAgainBefore,
                 );
-            this.db
-                .prepare('DELETE FROM sessions WHERE account_id=? AND token_hash<>?')
-                .run(account.id, tokenHash(token));
-            this.db.exec('COMMIT');
+            this.db.prepare(sql.deleteOtherSessions).run(account.id, tokenHash(token));
+            this.db.exec(sql.commitTransaction);
         } catch (error) {
-            this.db.exec('ROLLBACK');
+            this.db.exec(sql.rollbackTransaction);
             throw error;
         }
     }
 
     revoke(email: string) {
-        const row = this.db
-            .prepare('SELECT id FROM accounts WHERE email=?')
-            .get(email.trim().toLowerCase()) as
+        const row = this.db.prepare(sql.accountIdByEmail).get(email.trim().toLowerCase()) as
             | {
                   id: string;
               }
             | undefined;
-        requireValue(row, 'Account was not found.');
-        this.db.prepare('UPDATE accounts SET active=0 WHERE id=?').run(row.id);
-        this.db.prepare('DELETE FROM sessions WHERE account_id=?').run(row.id);
+        requireValue(row, serverCopy.accountWasNotFound);
+        this.db.prepare(sql.deactivateAccount).run(row.id);
+        this.db.prepare(sql.deleteAccountSessions).run(row.id);
     }
 
     private requireAdmin(actor: Account) {
@@ -171,7 +194,7 @@ export class AuthService {
             throw new ServiceError(
                 403,
                 'forbidden',
-                'Only administrators can manage team accounts.',
+                serverCopy.onlyAdministratorsCanManageTeamAccounts,
             );
     }
 }

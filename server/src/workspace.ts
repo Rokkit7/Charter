@@ -1,3 +1,4 @@
+import { serverCopy } from './content/en.ts';
 import { taxonomies } from '../../src/data/taxonomies.ts';
 import type { Account, WorkspaceCommand, WorkspaceSnapshot } from '../../src/domain/workspace.ts';
 import type { Decision } from '../../src/domain/labeling.ts';
@@ -38,19 +39,19 @@ export interface WorkspaceRepository {
 }
 
 export function parseCommand(input: unknown): WorkspaceCommand {
-    requireValue(input && typeof input === 'object', 'A command is required.');
+    requireValue(input && typeof input === 'object', serverCopy.aCommandIsRequired);
     const value = input as Record<string, unknown>;
     requireValue(
         typeof value.operation_id === 'string' && /^[\w-]{8,120}$/.test(value.operation_id),
-        'Invalid operation ID.',
+        serverCopy.invalidOperationID,
     );
     requireValue(
         Number.isSafeInteger(value.expected_revision) && (value.expected_revision as number) >= 0,
-        'Invalid revision.',
+        serverCopy.invalidRevision,
     );
     requireValue(
         value.expected_account_id === undefined || typeof value.expected_account_id === 'string',
-        'Invalid expected account.',
+        serverCopy.invalidExpectedAccount,
     );
     const base = {
         operation_id: value.operation_id,
@@ -64,13 +65,13 @@ export function parseCommand(input: unknown): WorkspaceCommand {
         requireValue(
             typeof value.taxonomy_id === 'string' &&
                 taxonomies.some((t) => t.id === value.taxonomy_id),
-            'Unknown taxonomy.',
+            serverCopy.unknownTaxonomy,
         );
         return { ...base, type: 'taxonomy', taxonomy_id: value.taxonomy_id };
     }
     requireValue(
         value.type === 'decision' && value.decision && typeof value.decision === 'object',
-        'Unknown command.',
+        serverCopy.unknownCommand,
     );
     const d = value.decision as Decision;
     requireValue(
@@ -82,7 +83,7 @@ export function parseCommand(input: unknown): WorkspaceCommand {
             Array.isArray(d.pitfall_ids) &&
             d.pitfall_ids.length <= 100 &&
             d.pitfall_ids.every((id) => typeof id === 'string'),
-        'Invalid decision.',
+        serverCopy.invalidDecision,
     );
     const normalized: Decision = {
         image_id: d.image_id,
@@ -97,11 +98,7 @@ export function parseCommand(input: unknown): WorkspaceCommand {
     try {
         validateDecision(normalized);
     } catch {
-        throw new ServiceError(
-            400,
-            'validation',
-            'Invalid label, quality flag, or taxonomy fields.',
-        );
+        throw new ServiceError(400, 'validation', serverCopy.invalidLabelQualityFlagOrTaxonomy);
     }
     if (d.pitfall_ids.length)
         requireValue(
@@ -111,7 +108,7 @@ export function parseCommand(input: unknown): WorkspaceCommand {
                     t.version === d.taxonomy_version &&
                     d.pitfall_ids.every((id) => t.entries.some((p) => p.id === id)),
             ),
-            'Pitfalls do not belong to this taxonomy version.',
+            serverCopy.pitfallsDoNotBelongToThis,
         );
     return { ...base, type: 'decision', decision: normalized };
 }
@@ -129,11 +126,7 @@ export class WorkspaceService {
 
     execute(account: Account, datasetId: string, command: WorkspaceCommand) {
         if (command.expected_account_id && command.expected_account_id !== account.id)
-            throw new ServiceError(
-                409,
-                'account_changed',
-                'The signed-in account changed in another tab. Reload before continuing.',
-            );
+            throw new ServiceError(409, 'account_changed', serverCopy.theSignedInAccountChangedIn);
         return this.repository.transaction(() => {
             const snapshot = this.repository.snapshot(account);
             const previous = this.repository.operation(account.id, command.operation_id);
@@ -145,23 +138,23 @@ export class WorkspaceService {
                     throw new ServiceError(
                         409,
                         'operation_conflict',
-                        'This operation ID has already been used for a different request.',
+                        serverCopy.thisOperationIDHasAlreadyBeen,
                     );
                 return snapshot;
             }
             if (
-                snapshot.dataset.id !== datasetId ||
+                snapshot.dataset?.id !== datasetId ||
                 snapshot.revision !== command.expected_revision
             )
                 throw new ServiceError(
                     409,
                     'revision_conflict',
-                    'The workspace changed on another device. Reload before labeling again.',
+                    serverCopy.theWorkspaceChangedOnAnotherDevice,
                 );
             if (command.type === 'decision') {
                 requireValue(
                     snapshot.images.some((image) => image.id === command.decision.image_id),
-                    'Image does not belong to this dataset.',
+                    serverCopy.imageDoesNotBelongToThis,
                 );
                 this.repository.saveDecision(
                     account.id,
@@ -183,12 +176,21 @@ export class WorkspaceService {
 
     export(account: Account) {
         const snapshot = this.snapshot(account);
+        if (!snapshot.dataset)
+            throw new ServiceError(409, 'no_dataset', serverCopy.noActiveDatasetHasBeenImported);
         return exportManifest(snapshot.images, snapshot.state);
     }
 
     teamExport(account: Account) {
         if (account.role !== 'admin')
-            throw new ServiceError(403, 'forbidden', 'Only administrators can export team labels.');
-        return this.repository.teamExport(this.snapshot(account).dataset.id);
+            throw new ServiceError(
+                403,
+                'forbidden',
+                serverCopy.onlyAdministratorsCanExportTeamLabels,
+            );
+        const dataset = this.snapshot(account).dataset;
+        if (!dataset)
+            throw new ServiceError(409, 'no_dataset', serverCopy.noActiveDatasetHasBeenImported);
+        return this.repository.teamExport(dataset.id);
     }
 }
