@@ -213,3 +213,5 @@ export function useCardInteraction({
         pan,
     };
 }
+
+export type CardInteraction = ReturnType<typeof useCardInteraction>;

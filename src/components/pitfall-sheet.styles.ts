@@ -35,6 +35,8 @@ export const createStyles = (colors: ThemeColors) =>
         title: { fontSize: 28, color: colors.ink, fontWeight: '700' },
         reference: { flex: 1, minHeight: 0, width: '100%' },
         subtitle: { color: colors.muted, fontSize: 12, marginTop: 4 },
+        titleText: { flex: 1 },
+        listContent: { paddingBottom: 10 },
         list: { flex: 1, minHeight: 0 },
         category: {
             fontSize: 10,

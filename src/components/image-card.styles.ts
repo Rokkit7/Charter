@@ -4,6 +4,10 @@ import type { ThemeColors } from '@/constants/palette';
 export const createStyles = (colors: ThemeColors) =>
     StyleSheet.create({
         deck: { flex: 1, minHeight: 0, marginHorizontal: 5, marginVertical: 16 },
+        backLeft: { transform: [{ rotate: '-3deg' }] },
+        backRight: { transform: [{ rotate: '2deg' }] },
+        qualityContent: { alignItems: 'center', gap: 14 },
+        qualityStar: { width: 86, height: 86, alignItems: 'center', justifyContent: 'center' },
         back: {
             ...StyleSheet.absoluteFill,
             backgroundColor: colors.lavender,

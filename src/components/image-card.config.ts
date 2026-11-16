@@ -1,0 +1,40 @@
+import { SWIPE_HORIZONTAL, SWIPE_UP } from '@/lib/swipe';
+
+export const swipeFeedback = {
+    chart: {
+        axis: 'x',
+        color: 'green',
+        fill: 'greenLight',
+        placement: 'leftIcon',
+        icon: 'check',
+        size: 36,
+        tintRange: [0, 140],
+        tintOpacity: [0, 0.3],
+        iconRange: [18, SWIPE_HORIZONTAL],
+        iconOpacity: [0, 1],
+    },
+    'no-chart': {
+        axis: 'x',
+        color: 'red',
+        fill: 'redLight',
+        placement: 'rightIcon',
+        icon: 'close',
+        size: 36,
+        tintRange: [-140, 0],
+        tintOpacity: [0.3, 0],
+        iconRange: [-SWIPE_HORIZONTAL, -18],
+        iconOpacity: [1, 0],
+    },
+    pitfall: {
+        axis: 'y',
+        color: 'primary',
+        fill: 'lavender',
+        placement: 'upIcon',
+        icon: 'pitfalls',
+        size: 32,
+        tintRange: [-120, 0],
+        tintOpacity: [0.25, 0],
+        iconRange: [-SWIPE_UP, -15],
+        iconOpacity: [1, 0],
+    },
+} as const;
