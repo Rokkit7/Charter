@@ -6,7 +6,7 @@ export type Dataset = { id: string; name: string; revision: string };
 export type WorkspaceImage = ImageRecord & { title: string; url: string };
 export type WorkspaceSnapshot = {
     account: Account;
-    dataset: Dataset;
+    dataset: Dataset | null;
     revision: number;
     state: LabelingState;
     images: WorkspaceImage[];

@@ -1,3 +1,5 @@
+import { apiPaths } from '@/domain/api-paths';
+import { copy } from '@/content/en';
 import { appConfig } from '@/config/app';
 import {
     type WorkspaceData,
@@ -15,10 +17,7 @@ export function serverUrl(value: string) {
     try {
         url = new URL(value.trim());
     } catch {
-        throw new WorkspaceError(
-            'server_url',
-            'Enter a server origin, such as https://charter.example.org.',
-        );
+        throw new WorkspaceError('server_url', copy.enterAServerOriginSuchAs);
     }
     if (
         !['http:', 'https:'].includes(url.protocol) ||
@@ -28,16 +27,13 @@ export function serverUrl(value: string) {
         url.hash ||
         url.pathname !== '/'
     )
-        throw new WorkspaceError(
-            'server_url',
-            'Enter a server origin, such as https://charter.example.org.',
-        );
+        throw new WorkspaceError('server_url', copy.enterAServerOriginSuchAs);
     if (
         process.env.NODE_ENV === 'production' &&
         url.protocol !== 'https:' &&
         !['localhost', '127.0.0.1'].includes(url.hostname)
     )
-        throw new WorkspaceError('server_url', 'A deployed server must use HTTPS.');
+        throw new WorkspaceError('server_url', copy.aDeployedServerMustUseHTTPS);
     return url.origin;
 }
 
@@ -56,27 +52,26 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
 
     async login(email: string, password: string) {
         const data = (await (
-            await this.request('/api/login', {
+            await this.request(apiPaths.login, {
                 method: 'POST',
                 body: JSON.stringify({ email, password }),
             })
         ).json()) as { token: string };
         if (typeof data.token !== 'string')
-            throw new WorkspaceError('response', 'Invalid sign-in response.');
+            throw new WorkspaceError('response', copy.invalidSignInResponse);
         await setSessionToken(this.url, data.token);
         this.token = await getSessionToken(this.url);
     }
 
     async load() {
-        return this.decode(await (await this.request('/api/workspace')).json());
+        return this.decode(await (await this.request(apiPaths.workspace)).json());
     }
 
     async execute(command: WorkspaceCommand) {
-        if (!this.datasetId)
-            throw new WorkspaceError('workspace', 'Open a dataset before labeling.');
+        if (!this.datasetId) throw new WorkspaceError('workspace', copy.openADatasetBeforeLabeling);
         return this.decode(
             await (
-                await this.request(`/api/datasets/${this.datasetId}/commands`, {
+                await this.request(apiPaths.commands(this.datasetId), {
                     method: 'POST',
                     body: JSON.stringify({ ...command, expected_account_id: this.accountId }),
                 })
@@ -85,11 +80,11 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
     }
 
     async manifest(team = false) {
-        return (await this.request(team ? '/api/team-export' : '/api/export')).text();
+        return (await this.request(team ? apiPaths.teamExport : apiPaths.personalExport)).text();
     }
 
     async listAccounts() {
-        const data = (await (await this.request('/api/accounts')).json()) as {
+        const data = (await (await this.request(apiPaths.accounts)).json()) as {
             accounts: ManagedAccount[];
         };
         if (
@@ -103,20 +98,20 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
                     !['admin', 'labeler'].includes(a.role),
             )
         )
-            throw new WorkspaceError('response', 'The server returned an invalid account list.');
+            throw new WorkspaceError('response', copy.theServerReturnedAnInvalidAccount);
         return data.accounts;
     }
 
     createAccount(input: NewAccount) {
-        return this.accountCommand('/api/accounts/create', input);
+        return this.accountCommand(apiPaths.createAccount, input);
     }
 
     revokeAccount(id: string) {
-        return this.accountCommand('/api/accounts/revoke', { id });
+        return this.accountCommand(apiPaths.revokeAccount, { id });
     }
 
     changePassword(currentPassword: string, newPassword: string) {
-        return this.accountCommand('/api/account/password', {
+        return this.accountCommand(apiPaths.changePassword, {
             current_password: currentPassword,
             new_password: newPassword,
         });
@@ -125,7 +120,7 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
     async logout() {
         this.dispose();
         try {
-            await this.request('/api/logout', { method: 'POST' });
+            await this.request(apiPaths.logout, { method: 'POST' });
         } catch (error) {
             if (!(error instanceof WorkspaceError) || error.code !== 'unauthorized') throw error;
         }
@@ -163,10 +158,7 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
             return response;
         } catch (error) {
             if (error instanceof WorkspaceError) throw error;
-            throw new WorkspaceError(
-                'connection',
-                'Could not reach the server. Retry when your connection is available.',
-            );
+            throw new WorkspaceError('connection', copy.couldNotReachTheServerRetry);
         } finally {
             clearTimeout(timeout);
             this.controllers.delete(controller);
@@ -178,9 +170,9 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
         try {
             data = parseSnapshot(input);
         } catch {
-            throw new WorkspaceError('response', 'The server returned an invalid workspace.');
+            throw new WorkspaceError('response', copy.theServerReturnedAnInvalidWorkspace);
         }
-        this.datasetId = data.dataset.id;
+        this.datasetId = data.dataset?.id ?? '';
         this.accountId = data.account.id;
         return {
             ...data,

@@ -8,7 +8,7 @@ export type WorkspaceData = {
     images: DisplayImage[];
     revision: number;
     account: Account | null;
-    dataset: Dataset;
+    dataset: Dataset | null;
     taxonomies: Taxonomy[];
 };
 

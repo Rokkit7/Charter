@@ -1,5 +1,7 @@
+import { useForegroundPolling } from '@/hooks/use-foreground-polling';
+import { copy } from '@/content/en';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import type { WorkspaceData, WorkspaceGateway } from '@/application/workspace-gateway';
 import { WorkspaceError } from '@/application/workspace-gateway';
 import { taxonomies, type Taxonomy, type TaxonomyId } from '@/data/taxonomies';
@@ -23,7 +25,7 @@ const empty: WorkspaceData = {
     taxonomies,
     revision: 0,
     account: null,
-    dataset: { id: '', name: '', revision: '' },
+    dataset: null,
 };
 const operationId = () =>
     `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -52,7 +54,7 @@ export function useLabelingStore() {
         focus?: string;
     } | null>(null);
     const accept = useCallback(async (snapshot: WorkspaceData) => {
-        const nextIdentity = `${snapshot.account?.id ?? 'local'}:${snapshot.dataset.id}`;
+        const nextIdentity = `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
         if (identity.current !== nextIdentity) {
             await Image.clearMemoryCache();
             identity.current = nextIdentity;
@@ -61,14 +63,10 @@ export function useLabelingStore() {
         }
         setData(snapshot);
     }, []);
-    const failure = (cause: unknown) => {
+    const failure = useCallback((cause: unknown) => {
         const code = cause instanceof WorkspaceError ? cause.code : 'storage';
         setErrorCode(code);
-        setError(
-            cause instanceof WorkspaceError
-                ? cause.message
-                : 'Could not save on this device. Your image and selection are still here. Retry the same decision.',
-        );
+        setError(cause instanceof WorkspaceError ? cause.message : copy.couldNotSaveOnThisDevice);
         if (code === 'unauthorized') {
             setData(empty);
             setAuthRequired(true);
@@ -76,7 +74,7 @@ export function useLabelingStore() {
             setReady(false);
             void Image.clearMemoryCache().catch(() => {});
         }
-    };
+    }, []);
     const load = useCallback(async () => {
         if (lock.current) return;
         lock.current = true;
@@ -109,11 +107,7 @@ export function useLabelingStore() {
             setAccess((current) =>
                 current === 'checking' || code === 'unauthorized' ? 'signed-out' : current,
             );
-            setError(
-                cause instanceof Error
-                    ? cause.message
-                    : 'Could not open your workspace. Retry to load it; nothing has been overwritten.',
-            );
+            setError(cause instanceof Error ? cause.message : copy.couldNotOpenYourWorkspaceRetry);
         } finally {
             lock.current = false;
             setBusy(false);
@@ -128,6 +122,49 @@ export function useLabelingStore() {
             gateway.current?.dispose();
         };
     }, [load]);
+    const [checkingDataset, setCheckingDataset] = useState(false);
+    const [datasetCheckError, setDatasetCheckError] = useState(false);
+    const discoveryInFlight = useRef(false);
+    const refreshDataset = useCallback(async () => {
+        const active = gateway.current;
+        if (
+            !(active instanceof HttpWorkspace) ||
+            lock.current ||
+            pending.current ||
+            discoveryInFlight.current
+        )
+            return true;
+        const expectedAccount = identity.current.split(':')[0];
+        discoveryInFlight.current = true;
+        setCheckingDataset(true);
+        try {
+            const snapshot = await active.load();
+            if (active !== gateway.current) return true;
+            if (snapshot.account?.id !== expectedAccount) {
+                failure(new WorkspaceError('unauthorized', copy.sessionAccountChanged));
+                return false;
+            }
+            if (!lock.current && !pending.current && snapshot.dataset) await accept(snapshot);
+            setDatasetCheckError(false);
+            return true;
+        } catch (cause) {
+            if (active === gateway.current) {
+                if (cause instanceof WorkspaceError && cause.code === 'unauthorized')
+                    failure(cause);
+                else setDatasetCheckError(true);
+            }
+            return false;
+        } finally {
+            discoveryInFlight.current = false;
+            setCheckingDataset(false);
+        }
+    }, [accept, failure]);
+    useForegroundPolling(
+        access === 'authenticated' && !data.dataset,
+        refreshDataset,
+        appConfig.datasetPollIntervalMs,
+        appConfig.datasetPollMaxIntervalMs,
+    );
     const persist = async (command: WorkspaceCommand, message: string | null, focus?: string) => {
         if (lock.current || !gateway.current) return false;
         lock.current = true;
@@ -185,9 +222,7 @@ export function useLabelingStore() {
         };
         return persist(
             { type: 'decision', decision, operation_id: id, expected_revision: data.revision },
-            pitfalls
-                ? `Chart saved with ${pitfalls.ids.length} pitfall${pitfalls.ids.length === 1 ? '' : 's'}`
-                : null,
+            pitfalls ? copy.pitfallsSaved(pitfalls.ids.length) : null,
         );
     };
     const undo = async () => {
@@ -215,7 +250,7 @@ export function useLabelingStore() {
         await persist(task.command, task.message, task.focus);
     };
     const changeTaxonomy = async (id: TaxonomyId) => {
-        if (!blocked)
+        if (!blocked && data.dataset)
             await persist(
                 {
                     type: 'taxonomy',
@@ -284,7 +319,7 @@ export function useLabelingStore() {
             setFocusId(null);
             pending.current = null;
             setErrorCode('');
-            show('Signed out');
+            show(copy.signedOut);
             return true;
         } catch (cause) {
             failure(cause);
@@ -296,20 +331,35 @@ export function useLabelingStore() {
     };
     const startDemo = () => switchWorkspace(() => openDemoWorkspace(url));
     const manifest = async (team = false) => {
-        if (!gateway.current) throw new Error('Open a workspace before exporting.');
+        if (!gateway.current) throw new Error(copy.openAWorkspaceBeforeExporting);
         return gateway.current.manifest(team);
     };
-    const accountAction = async <T>(action: (server: HttpWorkspace) => Promise<T>) => {
-        const server = gateway.current;
-        if (!(server instanceof HttpWorkspace))
-            throw new WorkspaceError('account', 'Sign in to manage an account.');
-        try {
-            return await action(server);
-        } catch (cause) {
-            if (cause instanceof WorkspaceError && cause.code === 'unauthorized') failure(cause);
-            throw cause;
-        }
-    };
+    const accountAction = useCallback(
+        async <T>(action: (server: HttpWorkspace) => Promise<T>) => {
+            const server = gateway.current;
+            if (!(server instanceof HttpWorkspace))
+                throw new WorkspaceError('account', copy.signInToManageAnAccount);
+            try {
+                return await action(server);
+            } catch (cause) {
+                if (cause instanceof WorkspaceError && cause.code === 'unauthorized')
+                    failure(cause);
+                throw cause;
+            }
+        },
+        [failure],
+    );
+    const accountActions = useMemo(
+        () => ({
+            listAccounts: () => accountAction((server) => server.listAccounts()),
+            createAccount: (input: NewAccount) =>
+                accountAction((server) => server.createAccount(input)),
+            revokeAccount: (id: string) => accountAction((server) => server.revokeAccount(id)),
+            changePassword: (current: string, next: string) =>
+                accountAction((server) => server.changePassword(current, next)),
+        }),
+        [accountAction],
+    );
     return {
         state,
         images,
@@ -337,16 +387,14 @@ export function useLabelingStore() {
         disconnect,
         startDemo,
         manifest,
-        listAccounts: () => accountAction((server) => server.listAccounts()),
-        createAccount: (input: NewAccount) =>
-            accountAction((server) => server.createAccount(input)),
-        revokeAccount: (id: string) => accountAction((server) => server.revokeAccount(id)),
-        changePassword: (current: string, next: string) =>
-            accountAction((server) => server.changePassword(current, next)),
+        ...accountActions,
+        checkingDataset,
+        datasetCheckError,
+        refreshDataset,
         skip: () => {
             if (!blocked && current) {
                 setSkipped((ids) => [...ids, current.id]);
-                show('Skipped for this session. Image remains unlabeled.');
+                show(copy.skippedForThisSessionImageRemains);
             }
         },
         restoreSkipped: () => setSkipped([]),

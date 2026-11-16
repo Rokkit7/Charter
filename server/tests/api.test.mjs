@@ -28,10 +28,22 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         secureCookies: false,
     });
     try {
-        const admin = await auth.createAccount(
-            'admin@example.test',
-            'admin-test-password',
-            'admin',
+        const admin = await auth.createInitialAdmin('admin@example.test', 'admin-test-password');
+        const empty = service.snapshot(admin);
+        assert.equal(empty.dataset, null);
+        assert.deepEqual(empty.images, []);
+        assert.deepEqual(empty.state.decisions, []);
+        assert.throws(
+            () => service.export(admin),
+            (error) => error.code === 'no_dataset',
+        );
+        assert.throws(
+            () => service.teamExport(admin),
+            (error) => error.code === 'no_dataset',
+        );
+        await assert.rejects(
+            auth.createInitialAdmin('second-admin@example.test', 'another-admin-password'),
+            (error) => error.code === 'admin_exists',
         );
         const alice = await auth.createAccount(
             'alice@example.test',

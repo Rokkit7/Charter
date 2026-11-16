@@ -1,21 +1,8 @@
-import { layout } from '@/ui/tokens';
 import { StyleSheet } from 'react-native';
 import type { ThemeColors } from '@/constants/palette';
 
 export const createStyles = (colors: ThemeColors) =>
     StyleSheet.create({
-        page: { flex: 1, backgroundColor: colors.background },
-        scroll: { alignItems: 'center' },
-        frame: {
-            width: '100%',
-            maxWidth: layout.contentWidth,
-            paddingHorizontal: 25,
-            paddingBottom: 100,
-            paddingTop: 18,
-            gap: 31,
-        },
-        header: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 2 },
-        title: { color: colors.ink, fontSize: 29, letterSpacing: -0.7, fontWeight: '700' },
         section: { gap: 15 },
         sectionTitle: { fontSize: 19, fontWeight: '700', color: colors.ink },
         appearanceRow: { flexDirection: 'row', gap: 10 },

@@ -2,6 +2,8 @@ import { layout } from '@/ui/tokens';
 import { StyleSheet } from 'react-native';
 import type { ThemeColors } from '@/constants/palette';
 
+export const brandBarHeights = [10, 19, 14, 25] as const;
+
 export const createStyles = (colors: ThemeColors) =>
     StyleSheet.create({
         page: {
@@ -22,6 +24,13 @@ export const createStyles = (colors: ThemeColors) =>
             gap: 4,
         },
         cardSlot: { flex: 1, minHeight: 0, justifyContent: 'center' },
+        logoBar: { width: 4, borderRadius: 2, backgroundColor: colors.primary },
+        saveIndicatorSlot: {
+            width: 22,
+            height: 22,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
         brandRow: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -66,6 +75,8 @@ export const createStyles = (colors: ThemeColors) =>
             marginBottom: 5,
         },
         empty: { padding: 23, alignItems: 'center', gap: 15 },
+        datasetFeedback: { height: 64, width: '100%', justifyContent: 'center' },
+        bufferImage: { width: 1, height: 1 },
         body: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center' },
         completeMark: { fontSize: 45, color: colors.primary },
         completeTitle: { fontSize: 23, fontWeight: '700', color: colors.ink, textAlign: 'center' },

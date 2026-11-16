@@ -9,7 +9,6 @@ import type {
     WorkspaceSnapshot,
 } from '../../src/domain/workspace.ts';
 import type { Decision } from '../../src/domain/labeling.ts';
-import { ServiceError } from './errors.ts';
 import type { StoredImage, WorkspaceRepository } from './workspace.ts';
 
 export class SqliteWorkspaceRepository implements WorkspaceRepository {
@@ -25,11 +24,14 @@ export class SqliteWorkspaceRepository implements WorkspaceRepository {
             taxonomy_id: string;
         };
         if (!dataset)
-            throw new ServiceError(
-                503,
-                'no_dataset',
-                'No active dataset. Ask an administrator to import one.',
-            );
+            return {
+                account,
+                dataset: null,
+                taxonomies,
+                revision: 0,
+                state: { version: 1, activeTaxonomy: preference.taxonomy_id, decisions: [] },
+                images: [],
+            };
         const revision = this.db.prepare(sql.workspaceRevision).get(account.id, dataset.id) as
             | {
                   revision: number;

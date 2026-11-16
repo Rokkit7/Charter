@@ -1,3 +1,5 @@
+import { LoadingState } from '@/components/loading-state';
+import { copy } from '@/content/en';
 import {
     DarkTheme,
     DefaultTheme,
@@ -5,7 +7,7 @@ import {
     ThemeProvider as NavigationThemeProvider,
 } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LabelingProvider, useLabeling } from '@/providers/labeling-provider';
 import { ThemeProvider, useTheme } from '@/providers/theme-provider';
@@ -14,7 +16,7 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
 function Navigation() {
     const { colors, dark, ready } = useTheme();
-    const { access } = useLabeling();
+    const { access, account } = useLabeling();
     const reduced = useReducedMotion();
     const base = dark ? DarkTheme : DefaultTheme;
     const theme = {
@@ -38,8 +40,7 @@ function Navigation() {
                         testID="session-check"
                         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}
                     >
-                        <ActivityIndicator color={colors.primary} />
-                        <Text style={{ color: colors.muted }}>Checking your session…</Text>
+                        <LoadingState label={copy.checkingSession} />
                     </View>
                 ) : (
                     <Stack
@@ -56,6 +57,13 @@ function Navigation() {
                         </Stack.Protected>
                         <Stack.Protected guard={access === 'authenticated'}>
                             <Stack.Screen name="account" />
+                            <Stack.Screen name="account-password" />
+                        </Stack.Protected>
+                        <Stack.Protected
+                            guard={access === 'authenticated' && account?.role === 'admin'}
+                        >
+                            <Stack.Screen name="account-team" />
+                            <Stack.Screen name="account-create" />
                         </Stack.Protected>
                         <Stack.Protected guard={access !== 'authenticated'}>
                             <Stack.Screen name="sign-in" />

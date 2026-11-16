@@ -1,3 +1,4 @@
+import type { ThemeColors } from '@/constants/palette';
 import { copy } from '@/content/en';
 import { createStyles } from './controls.styles';
 import { useThemedStyles } from '@/ui/use-themed-styles';
@@ -10,6 +11,18 @@ import { Icon, type IconName } from './icon';
 import { SparkBurst } from './spark-burst';
 
 type Tone = 'primary' | 'secondary' | 'quiet' | 'green' | 'red' | 'gold';
+
+function iconInk(tone: Tone, colors: ThemeColors) {
+    const tones = {
+        primary: colors.onPrimary,
+        green: colors.green,
+        red: colors.red,
+        gold: colors.gold,
+        quiet: colors.primaryDark,
+        secondary: colors.primaryDark,
+    };
+    return tones[tone];
+}
 
 export function IconButton({
     icon,
@@ -43,16 +56,7 @@ export function IconButton({
         animation.start();
         return () => animation.stop();
     }, [celebration, sparks]);
-    const ink =
-        tone === 'primary'
-            ? colors.onPrimary
-            : tone === 'green'
-              ? colors.green
-              : tone === 'red'
-                ? colors.red
-                : tone === 'gold'
-                  ? colors.gold
-                  : colors.primaryDark;
+    const ink = iconInk(tone, colors);
     return (
         <View style={{ width: size, height: size, zIndex: hint ? 10 : 0 }}>
             <Pressable
@@ -120,7 +124,14 @@ export function Button({
             <Text
                 style={[
                     styles.label,
-                    { color: tone === 'primary' ? colors.onPrimary : colors.primaryDark },
+                    {
+                        color:
+                            tone === 'red'
+                                ? colors.red
+                                : tone === 'primary'
+                                  ? colors.onPrimary
+                                  : colors.primaryDark,
+                    },
                 ]}
             >
                 {children}

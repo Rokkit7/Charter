@@ -1,3 +1,4 @@
+import { copy } from '@/content/en';
 import { useRef, useState } from 'react';
 
 /** Serializes form submissions and keeps request errors local to the owning form. */
@@ -14,11 +15,7 @@ export function useAsyncAction(blocked = false) {
             await action();
             return true;
         } catch (cause) {
-            setError(
-                cause instanceof Error
-                    ? cause.message
-                    : 'Could not complete this request. Try again.',
-            );
+            setError(cause instanceof Error ? cause.message : copy.couldNotCompleteThisRequestTry);
             return false;
         } finally {
             lock.current = false;

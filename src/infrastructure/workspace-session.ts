@@ -3,6 +3,7 @@ import { appConfig, storageKeys } from '@/config/app';
 import { HttpWorkspace, serverUrl } from './http-workspace';
 import { getSessionToken } from './session-token';
 import { LocalWorkspace } from './local-workspace';
+import { rememberLogin } from './remembered-login';
 const CONNECTION = storageKeys.connection;
 export async function restoreWorkspace() {
     const raw = await AsyncStorage.getItem(CONNECTION);
@@ -27,6 +28,7 @@ export async function signInWorkspace(url: string, email: string, password: stri
         await gateway.login(email, password);
         const data = await gateway.load();
         await rememberServer(gateway.url);
+        await rememberLogin(gateway.url, email);
         return { gateway, data };
     } catch (error) {
         gateway.dispose();
