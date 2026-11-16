@@ -1,0 +1,26 @@
+import { config } from './config.ts';
+import { openDatabase } from './database.ts';
+import { AuthService } from './auth.ts';
+import { WorkspaceService } from './workspace.ts';
+import { SqliteWorkspaceRepository } from './sqlite-workspace.ts';
+import { createApi } from './http.ts';
+
+const settings = config();
+const database = openDatabase(settings.database);
+const repository = new SqliteWorkspaceRepository(database);
+const server = createApi({
+    ...settings,
+    auth: new AuthService(database),
+    repository,
+    workspace: new WorkspaceService(repository),
+});
+server.listen(settings.port, settings.host, () =>
+    console.log(`Charter API: http://${settings.host}:${settings.port}`),
+);
+const stop = () =>
+    server.close(() => {
+        database.close();
+        process.exit(0);
+    });
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

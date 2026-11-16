@@ -42,3 +42,9 @@ example
 # generated native folders
 /ios
 /android
+
+# Local server data, private images, sessions, and database backups
+.charter-server/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
