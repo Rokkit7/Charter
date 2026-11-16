@@ -1,18 +1,82 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import {
+    DarkTheme,
+    DefaultTheme,
+    Stack,
+    ThemeProvider as NavigationThemeProvider,
+} from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LabelingProvider, useLabeling } from '@/providers/labeling-provider';
+import { ThemeProvider, useTheme } from '@/providers/theme-provider';
+import { ToastProvider } from '@/providers/toast-provider';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+function Navigation() {
+    const { colors, dark, ready } = useTheme();
+    const { access } = useLabeling();
+    const reduced = useReducedMotion();
+    const base = dark ? DarkTheme : DefaultTheme;
+    const theme = {
+        ...base,
+        colors: {
+            ...base.colors,
+            background: colors.background,
+            card: colors.background,
+            text: colors.ink,
+            border: colors.line,
+            primary: colors.primary,
+        },
+    };
+    const allowed = access === 'authenticated' || access === 'demo';
+    return (
+        <NavigationThemeProvider value={theme}>
+            <View style={{ flex: 1, backgroundColor: colors.background }}>
+                <StatusBar style={dark ? 'light' : 'dark'} />
+                {!ready || access === 'checking' ? (
+                    <View
+                        testID="session-check"
+                        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}
+                    >
+                        <ActivityIndicator color={colors.primary} />
+                        <Text style={{ color: colors.muted }}>Checking your session…</Text>
+                    </View>
+                ) : (
+                    <Stack
+                        screenOptions={{
+                            headerShown: false,
+                            animation: reduced ? 'none' : 'fade',
+                            animationDuration: 220,
+                            contentStyle: { backgroundColor: colors.background },
+                        }}
+                    >
+                        <Stack.Protected guard={allowed}>
+                            <Stack.Screen name="index" />
+                            <Stack.Screen name="settings" />
+                        </Stack.Protected>
+                        <Stack.Protected guard={access === 'authenticated'}>
+                            <Stack.Screen name="account" />
+                        </Stack.Protected>
+                        <Stack.Protected guard={access !== 'authenticated'}>
+                            <Stack.Screen name="sign-in" />
+                        </Stack.Protected>
+                    </Stack>
+                )}
+            </View>
+        </NavigationThemeProvider>
+    );
+}
 
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
-  );
+export default function RootLayout() {
+    return (
+        <SafeAreaProvider>
+            <ThemeProvider>
+                <ToastProvider>
+                    <LabelingProvider>
+                        <Navigation />
+                    </LabelingProvider>
+                </ToastProvider>
+            </ThemeProvider>
+        </SafeAreaProvider>
+    );
 }

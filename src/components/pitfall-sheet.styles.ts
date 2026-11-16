@@ -1,0 +1,61 @@
+import { layout } from '@/ui/tokens';
+import { StyleSheet } from 'react-native';
+import type { ThemeColors } from '@/constants/palette';
+
+export const createStyles = (colors: ThemeColors) =>
+    StyleSheet.create({
+        overlay: { flex: 1, alignItems: 'center' },
+        workspace: { flex: 1, minHeight: 0, width: '100%', maxWidth: layout.contentWidth },
+        preview: { flex: 1, minHeight: 0, paddingHorizontal: 20, paddingVertical: 12 },
+        backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+        sheet: {
+            width: '100%',
+            maxWidth: layout.contentWidth,
+            backgroundColor: colors.background,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            paddingHorizontal: 24,
+            gap: 12,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: -3 },
+            shadowOpacity: 0.15,
+            shadowRadius: 20,
+            elevation: 15,
+        },
+        dragArea: { touchAction: 'none' },
+        handleTouch: { height: 30, alignItems: 'center', justifyContent: 'center' },
+        handle: { width: 42, height: 5, borderRadius: 9, backgroundColor: colors.muted + '77' },
+        titleRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            marginBottom: 3,
+        },
+        title: { fontSize: 28, color: colors.ink, fontWeight: '700' },
+        reference: { flex: 1, minHeight: 0, width: '100%' },
+        subtitle: { color: colors.muted, fontSize: 12, marginTop: 4 },
+        list: { flex: 1, minHeight: 0 },
+        category: {
+            fontSize: 10,
+            letterSpacing: 1.4,
+            color: colors.muted,
+            fontWeight: '600',
+            marginTop: 15,
+            marginBottom: 6,
+        },
+        option: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 12 },
+        checkbox: {
+            width: 23,
+            height: 23,
+            borderWidth: 1.5,
+            borderColor: colors.muted + '99',
+            borderRadius: 6,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        checked: { backgroundColor: colors.primary, borderColor: colors.primary },
+        check: { color: colors.onPrimary, fontWeight: '700', fontSize: 17 },
+        optionLabel: { fontSize: 15, color: colors.ink, flex: 1 },
+        actions: { flexDirection: 'row', gap: 12, paddingTop: 2 },
+    });
