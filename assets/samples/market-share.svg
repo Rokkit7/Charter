@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="570" viewBox="0 0 640 570">
+    <rect x="0" y="0" width="640" height="570" rx="0" fill="#ffffff"/>
+    <text x="44" y="55" font-family="Helvetica, sans-serif" font-size="27" fill="#241b4b" font-weight="bold">Market
+        Share
+    </text>
+    <text x="44" y="86" font-family="Helvetica, sans-serif" font-size="15" fill="#726b85" font-weight="normal">Share of
+        responses / n = 1,200
+    </text>
+    <text x="45" y="185" font-family="Helvetica, sans-serif" font-size="18" fill="#726b85" font-weight="normal">Product
+        A
+    </text>
+    <rect x="162" y="163" width="430" height="30" rx="5" fill="#f5f2fa"/>
+    <rect x="162" y="163" width="378" height="30" rx="5" fill="#5034db"/>
+    <text x="549" y="185" font-family="Helvetica, sans-serif" font-size="17" fill="#34235c" font-weight="normal">42%
+    </text>
+    <text x="45" y="265" font-family="Helvetica, sans-serif" font-size="18" fill="#726b85" font-weight="normal">Product
+        B
+    </text>
+    <rect x="162" y="243" width="430" height="30" rx="5" fill="#f5f2fa"/>
+    <rect x="162" y="243" width="252" height="30" rx="5" fill="#8970dd"/>
+    <text x="423" y="265" font-family="Helvetica, sans-serif" font-size="17" fill="#34235c" font-weight="normal">28%
+    </text>
+    <text x="45" y="345" font-family="Helvetica, sans-serif" font-size="18" fill="#726b85" font-weight="normal">Product
+        C
+    </text>
+    <rect x="162" y="323" width="430" height="30" rx="5" fill="#f5f2fa"/>
+    <rect x="162" y="323" width="171" height="30" rx="5" fill="#b3a0ee"/>
+    <text x="342" y="345" font-family="Helvetica, sans-serif" font-size="17" fill="#34235c" font-weight="normal">19%
+    </text>
+    <text x="45" y="425" font-family="Helvetica, sans-serif" font-size="18" fill="#726b85" font-weight="normal">Other
+    </text>
+    <rect x="162" y="403" width="430" height="30" rx="5" fill="#f5f2fa"/>
+    <rect x="162" y="403" width="99" height="30" rx="5" fill="#d9cef4"/>
+    <text x="270" y="425" font-family="Helvetica, sans-serif" font-size="17" fill="#34235c" font-weight="normal">11%
+    </text>
+    <text x="44" y="546" font-family="Helvetica, sans-serif" font-size="11" fill="#aaa2b9" font-weight="normal">CHARTER
+        / SYNTHETIC SAMPLE
+    </text>
+</svg>
