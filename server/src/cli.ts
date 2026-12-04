@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { config } from './config.ts';
 import { openDatabase } from './database.ts';
 import { AuthService } from './auth.ts';
+import { importChartPf } from './chartpf.ts';
 import { importDataset } from './importer.ts';
 
 const settings = config();
@@ -47,6 +48,11 @@ try {
         console.log(
             await importDataset(db, settings.storage, { directory, source, revision, name }),
         );
+    } else if (command === 'import-chartpf') {
+        const [directory, revision] = args;
+        if (!directory || !revision || args.length !== 2)
+            throw new Error(serverCopy.usageImportChartPf);
+        console.log(await importChartPf(db, settings.storage, directory, revision));
     } else if (command === 'demo') {
         if (process.env.NODE_ENV === 'production')
             throw new Error(serverCopy.demoSetupIsDisabledInProduction);

@@ -18,10 +18,13 @@ export const serverCopy = {
     onlyAdministratorsCanManageTeamAccounts: 'Only administrators can manage team accounts.',
     setCHARTERACCOUNTPASSWORDToA: `Set CHARTER_ACCOUNT_PASSWORD to a password of at least ${accountPolicy.passwordMinLength} characters.`,
     usageImportDirectorySourceIdRevision: 'Usage: import <directory> <source-id> <revision> <name>',
+    usageImportChartPf: 'Usage: import-chartpf <snapshot-directory> <commit-sha>',
+    chartPfCommitRequired: 'ChartPF requires a full 40-character Hugging Face commit SHA.',
+    emptyChartPfManifest: 'The ChartPF manifest has no image records.',
     demoSetupIsDisabledInProduction: 'Demo setup is disabled in production.',
     usageBackupDestinationSqlite: 'Usage: backup <destination.sqlite>',
     commandsSetupEmailStatusAccountRevoke:
-        'Commands: setup [email], status, account, revoke, import, demo, backup. See server/README.md.',
+        'Commands: setup [email], status, account, revoke, import, import-chartpf, demo, backup. See server/README.md.',
     databaseSchemaIsNewerThanThis: 'Database schema is newer than this server.',
     jSONIsRequired: 'JSON is required.',
     requestIsTooLarge: 'Request is too large.',
@@ -42,7 +45,7 @@ export const serverCopy = {
     endpointWasNotFound: 'Endpoint was not found.',
     sourceRevisionAndNameAreRequired: 'Source, revision, and name are required.',
     imageStorageMustBeOutsideThe: 'Image storage must be outside the imported source directory.',
-    noPNGJPEGOrWebPImages: 'No PNG, JPEG, or WebP images were found.',
+    noSupportedImages: 'No PNG, JPEG, WebP, GIF, or AVIF images were found.',
     imagePathEscapesTheSourceDirectory: 'Image path escapes the source directory.',
     noValidImagesWereFound: 'No valid images were found.',
     thisRevisionChangedItsImageCount: 'This revision changed its image count. Use a new revision.',
@@ -71,6 +74,11 @@ export const serverCopy = {
 export const cliCopy = {
     apiStarted: (host: string, port: number) => `Charter API: http://${host}:${port}`,
     invalidImage: (name: string) => `${name}: invalid or unsupported image`,
+    missingImage: (name: string) => `${name}: missing image file`,
+    invalidChartPfManifestRow: (line: number) =>
+        `Invalid or duplicate ChartPF manifest entry on line ${line}.`,
+    incompleteChartPfImport: (errors: string[]) =>
+        ['ChartPF import failed. The active dataset was left unchanged.', ...errors].join('\n'),
     revisionChanged: (name: string) =>
         `Source revision changed at ${name}. Import a new revision instead.`,
     adminCreated: (email: string) => `Administrator created: ${email}`,

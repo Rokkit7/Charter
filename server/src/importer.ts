@@ -1,12 +1,18 @@
 import { serverCopy, cliCopy } from './content/en.ts';
 import { sql } from './persistence/sql.ts';
-import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
-import { extname, join, relative, resolve, sep } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { requireValue } from './errors.ts';
 
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+const imageExtension = /\.(png|jpe?g|webp|gif|avif)$/i;
+
+function contains(root: string, path: string) {
+    const local = relative(root, path);
+    return local !== '..' && !local.startsWith('..' + sep) && !isAbsolute(local);
+}
 
 function mime(bytes: Buffer) {
     if (
@@ -30,7 +36,55 @@ function mime(bytes: Buffer) {
         bytes.toString('ascii', 8, 12) === 'WEBP'
     )
         return 'image/webp';
+    if (
+        bytes.length >= 14 &&
+        ['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6)) &&
+        bytes.readUInt16LE(6) > 0 &&
+        bytes.readUInt16LE(8) > 0
+    )
+        return 'image/gif';
+    if (bytes.length >= 24 && bytes.toString('ascii', 4, 12) === 'ftypavif') return 'image/avif';
     return null;
+}
+
+type ImportEntry = { sourceId: string; fileName: string };
+
+async function localImages(root: string): Promise<ImportEntry[]> {
+    const paths: string[] = [];
+    async function walk(directory: string) {
+        for (const entry of await readdir(directory, { withFileTypes: true })) {
+            const path = join(directory, entry.name);
+            if (entry.isDirectory()) await walk(path);
+            else if (entry.isFile() && imageExtension.test(entry.name)) paths.push(path);
+        }
+    }
+    await walk(root);
+    return paths.sort().map((path) => {
+        const fileName = `images/${relative(root, path).split(sep).join('/')}`;
+        return { sourceId: fileName, fileName };
+    });
+}
+
+async function storeOriginal(storage: string, name: string, bytes: Buffer) {
+    const temporary = join(storage, randomUUID() + '.tmp');
+    try {
+        await writeFile(temporary, bytes, { flag: 'wx' });
+        await rename(temporary, join(storage, name));
+    } finally {
+        await rm(temporary, { force: true });
+    }
+}
+
+async function imageFile(root: string, path: string) {
+    requireValue(contains(root, path), serverCopy.imagePathEscapesTheSourceDirectory);
+    try {
+        const verified = await realpath(path);
+        requireValue(contains(root, verified), serverCopy.imagePathEscapesTheSourceDirectory);
+        return (await stat(verified)).isFile() ? verified : null;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        return null;
+    }
 }
 
 export async function importDataset(
@@ -41,6 +95,7 @@ export async function importDataset(
         source: string;
         revision: string;
         name: string;
+        entries?: ImportEntry[];
     },
 ) {
     requireValue(
@@ -48,25 +103,12 @@ export async function importDataset(
         serverCopy.sourceRevisionAndNameAreRequired,
     );
     const root = await realpath(input.directory);
-    requireValue(
-        resolve(storage) !== root && !resolve(storage).startsWith(root + sep),
-        serverCopy.imageStorageMustBeOutsideThe,
-    );
-    const paths: string[] = [];
-
-    async function walk(directory: string) {
-        for (const entry of await readdir(directory, { withFileTypes: true })) {
-            if (entry.isSymbolicLink()) continue;
-            const full = join(directory, entry.name);
-            if (entry.isDirectory()) await walk(full);
-            else if (entry.isFile() && /\.(png|jpe?g|webp)$/i.test(entry.name)) paths.push(full);
-        }
-    }
-
-    await walk(root);
-    paths.sort();
-    requireValue(paths.length, serverCopy.noPNGJPEGOrWebPImages);
+    requireValue(!contains(root, resolve(storage)), serverCopy.imageStorageMustBeOutsideThe);
+    const entries = input.entries ?? (await localImages(root));
+    requireValue(entries.length, serverCopy.noSupportedImages);
     await mkdir(storage, { recursive: true });
+    storage = await realpath(storage);
+    requireValue(!contains(root, storage), serverCopy.imageStorageMustBeOutsideThe);
     const datasetId = digest(`${input.source}\n${input.revision}`);
     const records: {
         id: string;
@@ -77,46 +119,53 @@ export async function importDataset(
         index: number;
     }[] = [];
     const errors: string[] = [];
-    for (const [index, path] of paths.entries()) {
-        const verified = await realpath(path);
-        requireValue(
-            verified.startsWith(root + sep),
-            serverCopy.imagePathEscapesTheSourceDirectory,
-        );
-        const name = `images/${relative(root, path).split(sep).join('/')}`;
-        const bytes = await readFile(path);
+    for (const [index, { sourceId, fileName: name }] of entries.entries()) {
+        const path = resolve(root, input.entries ? name : name.slice('images/'.length));
+        const verified = await imageFile(root, path);
+        if (!verified) {
+            errors.push(cliCopy.missingImage(name));
+            continue;
+        }
+        const bytes = await readFile(verified);
         const type = mime(bytes);
         if (!type) {
             errors.push(cliCopy.invalidImage(name));
             continue;
         }
         const checksum = digest(bytes);
-        const id = digest(`${datasetId}\n${name}`);
-        const existing = db.prepare(sql.existingImageChecksum).get(id) as
-            | {
-                  checksum: string;
-              }
-            | undefined;
-        requireValue(!existing || existing.checksum === checksum, cliCopy.revisionChanged(name));
+        const id = digest(`${datasetId}\n${sourceId}`);
         const storageName = `${checksum}${extname(path).toLowerCase()}`;
-        await copyFile(path, resolve(storage, storageName));
+        await storeOriginal(storage, storageName, bytes);
         records.push({ id, name, storageName, checksum, type, index });
     }
+    if (input.entries && errors.length) throw new Error(cliCopy.incompleteChartPfImport(errors));
     requireValue(records.length, serverCopy.noValidImagesWereFound);
-    // Immutable revisions must not silently lose images on a repeated import.
-    const known = db.prepare(sql.existingDatasetImages).all(datasetId) as {
-        id: string;
-    }[];
-    requireValue(
-        !known.length || known.length === records.length,
-        serverCopy.thisRevisionChangedItsImageCount,
-    );
-    requireValue(
-        known.every((row) => records.some((record) => record.id === row.id)),
-        serverCopy.thisRevisionIsMissingPreviouslyImported,
-    );
     db.exec(sql.beginTransaction);
     try {
+        // Check immutable revisions under the same write lock as registration.
+        const known = new Map(
+            (
+                db.prepare(sql.existingDatasetImages).all(datasetId) as {
+                    id: string;
+                    file_name: string;
+                    checksum: string;
+                }[]
+            ).map((row) => [row.id, row]),
+        );
+        requireValue(
+            !known.size || known.size === records.length,
+            serverCopy.thisRevisionChangedItsImageCount,
+        );
+        if (known.size) {
+            for (const record of records) {
+                const existing = known.get(record.id);
+                requireValue(existing, serverCopy.thisRevisionIsMissingPreviouslyImported);
+                requireValue(
+                    existing.checksum === record.checksum && existing.file_name === record.name,
+                    cliCopy.revisionChanged(record.name),
+                );
+            }
+        }
         db.prepare(sql.deactivateDatasets).run();
         db.prepare(sql.activateDataset).run(datasetId, input.name, input.source, input.revision);
         const insert = db.prepare(sql.registerImage);

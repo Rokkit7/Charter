@@ -64,11 +64,8 @@ PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 -- name: schemaVersion
 PRAGMA user_version
 
--- name: existingImageChecksum
-SELECT checksum FROM images WHERE id=?
-
 -- name: existingDatasetImages
-SELECT id FROM images WHERE dataset_id=?
+SELECT id,file_name,checksum FROM images WHERE dataset_id=?
 
 -- name: deactivateDatasets
 UPDATE datasets SET active=0

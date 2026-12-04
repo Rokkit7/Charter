@@ -25,7 +25,6 @@ type QueryName =
     | 'activeDatasetStatus'
     | 'configureDatabase'
     | 'schemaVersion'
-    | 'existingImageChecksum'
     | 'existingDatasetImages'
     | 'deactivateDatasets'
     | 'activateDataset'

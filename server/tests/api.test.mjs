@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { backup } from 'node:sqlite';
 import { openDatabase } from '../src/database.ts';
 import { AuthService } from '../src/auth.ts';
+import { importChartPf } from '../src/chartpf.ts';
 import { importDataset } from '../src/importer.ts';
 import { WorkspaceService } from '../src/workspace.ts';
 import { SqliteWorkspaceRepository } from '../src/sqlite-workspace.ts';
@@ -51,19 +52,36 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
             'labeler',
         );
         const bob = await auth.createAccount('bob@example.test', 'bob-test-password', 'labeler');
-        const input = {
-            directory: resolve('assets/samples'),
-            source: 'test-source',
-            revision: '1',
-            name: 'API test',
-        };
-        const imported = await importDataset(db, storage, input);
-        await importDataset(db, storage, input);
-        assert.equal(
-            db.prepare('SELECT count(*) n FROM images').get().n,
-            8,
-            'reimport has no duplicates',
+        const source = join(root, 'chartpf');
+        const revision = 'a'.repeat(40);
+        const manifest = join(source, 'manifest.jsonl');
+        const originalName = 'images/01-chart.jpg';
+        const gifName = 'images/02-chart.gif';
+        const original = resolve('assets/samples/sales-by-region.png');
+        await mkdir(join(source, 'images'), { recursive: true });
+        const rows = [
+            { id: 'chart-a', file_name: originalName, label: 'chart' },
+            { id: 'chart-b', file_name: gifName, label: null },
+        ].map((row) => JSON.stringify(row));
+        await writeFile(manifest, [rows[0], rows[0]].join('\n'));
+        await assert.rejects(importChartPf(db, storage, source, revision), /duplicate.*line 2/);
+        await writeFile(
+            manifest,
+            JSON.stringify({ id: 'unsafe', file_name: 'images/../outside.png' }),
         );
+        await assert.rejects(importChartPf(db, storage, source, revision), /invalid.*line 1/i);
+        await writeFile(manifest, rows.join('\n'));
+        await copyFile(original, join(source, originalName));
+        await assert.rejects(importChartPf(db, storage, source, revision), /02-chart.gif: missing/);
+        assert.equal(service.snapshot(alice).dataset, null);
+        await writeFile(join(source, gifName), 'invalid');
+        await assert.rejects(importChartPf(db, storage, source, revision), /02-chart.gif: invalid/);
+        await writeFile(
+            join(source, gifName),
+            Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+        );
+        const imported = await importChartPf(db, storage, source, revision);
+        assert.equal(imported.imported, 2);
         server.listen(0, '127.0.0.1');
         await once(server, 'listening');
         const base = `http://127.0.0.1:${server.address().port}`;
@@ -97,12 +115,19 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         const b = await login(bob.email, 'bob-test-password');
         const owner = await login(admin.email, 'admin-test-password');
         const snapshot = await (await call('/api/workspace', a.token)).json();
+        assert.deepEqual(snapshot.state.decisions, []);
+        assert.equal(snapshot.dataset.revision, revision);
         const image = snapshot.images[0];
+        assert.equal(image.file_name, originalName);
         assert.equal((await call(image.url)).status, 401);
         const privateImage = await call(image.url, a.token);
         assert.equal(privateImage.status, 200);
         assert.equal(privateImage.headers.get('cache-control'), 'no-store');
+        assert.equal(privateImage.headers.get('content-type'), 'image/png');
         assert.ok((await privateImage.arrayBuffer()).byteLength > 100);
+        const gif = await call(snapshot.images[1].url, a.token);
+        assert.equal(gif.headers.get('content-type'), 'image/gif');
+        await gif.arrayBuffer();
         const endpoint = `/api/datasets/${imported.datasetId}/commands`;
         const command = (id, revision, label, quality = false) => ({
             type: 'decision',
@@ -139,6 +164,9 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         const retried = await (await call(endpoint, a.token, requestA)).json();
         assert.equal(retried.revision, 1);
         assert.equal(db.prepare('SELECT count(*) n FROM labels').get().n, 2);
+        assert.deepEqual(await importChartPf(db, storage, source, revision), imported);
+        assert.equal(db.prepare('SELECT count(*) n FROM images').get().n, 2);
+        assert.deepEqual(await (await call('/api/workspace', a.token)).json(), afterA);
         const conflict = await call(endpoint, a.token, command('alice-operation-2', 0, 'no_chart'));
         assert.equal(conflict.status, 409);
         assert.equal((await conflict.json()).snapshot.revision, 1);

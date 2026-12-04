@@ -227,7 +227,7 @@ export function createApi(options: ServerOptions) {
             const imagePath = path.match(/^\/api\/images\/([a-f0-9]{64})$/);
             if (imagePath && request.method === 'GET') {
                 const image = options.repository.image(imagePath[1]);
-                if (!image || !/^[a-f0-9]{64}\.(png|jpe?g|webp)$/.test(image.storage_name))
+                if (!image || !/^[a-f0-9]{64}\.(png|jpe?g|webp|gif|avif)$/.test(image.storage_name))
                     throw new ServiceError(404, 'not_found', serverCopy.imageWasNotFound);
                 const filename = join(options.storage, image.storage_name);
                 const info = await stat(filename).catch(() => null);
