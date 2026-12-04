@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
-import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
-import type { Pitfall } from '@/domain/taxonomy';
+import { Animated, Text, View } from 'react-native';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { Button, IconButton, SaveFeedback } from './controls';
@@ -65,9 +64,7 @@ export function PitfallHeader({ model }: ContentProps) {
                     <Text accessibilityRole="header" style={styles.title}>
                         {copy.pitfalls}
                     </Text>
-                    <Text style={styles.subtitle}>
-                        {taxonomy.name} {copy.preview}
-                    </Text>
+                    <Text style={styles.subtitle}>{taxonomy.name}</Text>
                 </View>
                 <IconButton
                     label={copy.closePitfalls}
@@ -78,59 +75,6 @@ export function PitfallHeader({ model }: ContentProps) {
                 />
             </View>
         </View>
-    );
-}
-function PitfallOption({
-    pitfall,
-    checked,
-    blocked,
-    onToggle,
-}: {
-    pitfall: Pitfall;
-    checked: boolean;
-    blocked: boolean;
-    onToggle: (id: string) => void;
-}) {
-    const styles = useThemedStyles(createStyles);
-    return (
-        <Pressable
-            accessibilityRole="checkbox"
-            aria-checked={checked}
-            accessibilityState={{ checked, disabled: blocked }}
-            disabled={blocked}
-            onPress={() => onToggle(pitfall.id)}
-            style={styles.option}
-        >
-            <View style={[styles.checkbox, checked && styles.checked]}>
-                {checked && <Text style={styles.check}>{'\u2713'}</Text>}
-            </View>
-            <Text style={styles.optionLabel}>{pitfall.label}</Text>
-        </Pressable>
-    );
-}
-export function PitfallOptions({ model }: ContentProps) {
-    const styles = useThemedStyles(createStyles);
-    const { taxonomy, selected, blocked, toggle } = model;
-    const categories = [...new Set(taxonomy.entries.map((entry) => entry.category))];
-    return (
-        <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-            {categories.map((category) => (
-                <View key={category}>
-                    <Text style={styles.category}>{category.toUpperCase()}</Text>
-                    {taxonomy.entries
-                        .filter((entry) => entry.category === category)
-                        .map((entry) => (
-                            <PitfallOption
-                                key={entry.id}
-                                pitfall={entry}
-                                checked={selected.includes(entry.id)}
-                                blocked={blocked}
-                                onToggle={toggle}
-                            />
-                        ))}
-                </View>
-            ))}
-        </ScrollView>
     );
 }
 export function PitfallActions({ model }: ContentProps) {

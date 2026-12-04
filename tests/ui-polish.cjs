@@ -186,7 +186,7 @@ const path = require('node:path');
         await ready();
         await button('Settings').click();
         await button('Back to labeling').waitFor();
-        await page.getByRole('radio', { name: 'Lo et al., preview vocabulary' }).click();
+        await page.getByRole('radio', { name: 'Lo et al.' }).click();
         await page.getByTestId('toast').waitFor();
         await page.waitForFunction(
             () =>
@@ -216,10 +216,10 @@ const path = require('node:path');
             await page.mouse.up();
             await page.getByTestId('toast').waitFor({ state: 'detached' });
         };
-        await page.getByRole('radio', { name: 'Lan & Liu, preview vocabulary' }).click();
+        await page.getByRole('radio', { name: 'Lan & Liu' }).click();
         await page.getByTestId('toast').waitFor();
         await swipeToast(-1);
-        await page.getByRole('radio', { name: 'Lo et al., preview vocabulary' }).click();
+        await page.getByRole('radio', { name: 'Lo et al.' }).click();
         await page.getByTestId('toast').waitFor();
         await swipeToast(1);
         const download = page.waitForEvent('download');

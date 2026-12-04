@@ -81,20 +81,53 @@ const fs = require('node:fs/promises');
     await waitEnabled(quality());
     await drag(0, -110);
     const submit = () => page.getByRole('button', { name: /^Submit/ });
+    const panel = page.getByTestId('pitfall-panel');
+    const search = panel.getByRole('textbox', { name: 'Search categories or labels' });
+    const expandAll = panel.getByRole('button', { name: 'Expand all', exact: true });
+    const collapseAll = panel.getByRole('button', { name: 'Collapse all', exact: true });
     await submit().waitFor();
     assert.equal(await submit().isDisabled(), true, 'empty selection blocked');
-    await page.getByRole('checkbox', { name: 'Unclear labels' }).click();
-    await page.getByRole('checkbox', { name: 'Missing context' }).click();
-    await page.getByRole('checkbox', { name: 'Unclear labels' }).click();
+    assert.equal(await panel.getByRole('checkbox').count(), 0, 'categories start collapsed');
+    const inaccuracy = panel.getByRole('button', {
+        name: 'Misinformation · M1: Inaccuracy',
+        exact: true,
+    });
+    assert.equal(await inaccuracy.getAttribute('aria-expanded'), 'false');
+    await inaccuracy.click();
+    assert.equal(await inaccuracy.getAttribute('aria-expanded'), 'true');
+    await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
+    await page.getByRole('checkbox', { name: 'Mathematical error' }).click();
+    await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
     assert.equal(
-        await page.getByRole('checkbox', { name: 'Unclear labels' }).getAttribute('aria-checked'),
+        await page
+            .getByRole('checkbox', { name: 'Data-visual disproportion' })
+            .getAttribute('aria-checked'),
         'false',
     );
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal((await read()).decisions.length, 2);
     await pitfalls().click();
-    assert.equal(await page.getByRole('textbox').count(), 0, 'no pitfall search');
-    await page.getByRole('checkbox', { name: 'Missing context' }).click();
+    await search.fill('  mAtHeMaTiCaL eRrOr  ');
+    assert.equal(await panel.getByRole('checkbox').count(), 1, 'label search filters the category');
+    await page.getByRole('checkbox', { name: 'Mathematical error' }).click();
+    await search.fill('Nonexistent label');
+    await panel.getByText('No matching categories or labels.').waitFor();
+    assert.equal(await expandAll.isDisabled(), true);
+    assert.equal(await submit().isEnabled(), true, 'search retains hidden selections');
+    await search.fill('inaccuracy');
+    assert.equal(
+        await panel.getByRole('checkbox').count(),
+        14,
+        'category search shows all its labels',
+    );
+    await collapseAll.click();
+    assert.equal(await panel.getByRole('checkbox').count(), 0);
+    await expandAll.click();
+    assert.equal(
+        await panel.getByRole('checkbox').count(),
+        14,
+        'bulk action uses matching categories',
+    );
     // Fail the next local save once, and record both requests to verify identical operation IDs on retry.
     await page.evaluate((key) => {
         const original = Storage.prototype.setItem;
@@ -118,7 +151,9 @@ const fs = require('node:fs/promises');
         .waitFor();
     assert.equal((await read()).decisions.length, 2);
     assert.equal(
-        await page.getByRole('checkbox', { name: 'Missing context' }).getAttribute('aria-checked'),
+        await page
+            .getByRole('checkbox', { name: 'Mathematical error' })
+            .getAttribute('aria-checked'),
         'true',
         'selection retained',
     );
@@ -130,28 +165,33 @@ const fs = require('node:fs/promises');
         attempts[0].decisions.at(-1).operation_id,
         attempts[1].decisions.at(-1).operation_id,
     );
-    assert.deepEqual((await read()).decisions[2].pitfall_ids, ['demo-ll-02']);
+    assert.deepEqual((await read()).decisions[2].pitfall_ids, ['lan-liu-004']);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('radio', { name: 'Lo et al., preview vocabulary' }).click();
+    await page.getByRole('radio', { name: 'Lan & Liu', exact: true }).click();
     await page.waitForFunction(
-        (key) => JSON.parse(localStorage.getItem(key)).activeTaxonomy === 'lo-preview',
+        (key) => JSON.parse(localStorage.getItem(key)).activeTaxonomy === 'lan-liu',
         key,
     );
     await page.reload();
     await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page
-        .getByRole('radio', { name: 'Lo et al., preview vocabulary', checked: true })
-        .waitFor();
+    await page.getByRole('radio', { name: 'Lan & Liu', exact: true, checked: true }).waitFor();
     await page.getByRole('button', { name: 'Back to labeling' }).click();
     await waitEnabled(quality());
     await pitfalls().click();
-    await page.getByRole('checkbox', { name: 'Omitted baseline' }).click();
+    await panel.waitFor();
+    await expandAll.click();
+    assert.equal(await panel.getByRole('checkbox').count(), 76);
+    assert.equal(
+        await panel.getByText('Misinformation · M1: Inaccuracy', { exact: true }).count(),
+        1,
+    );
+    await panel.getByRole('checkbox', { name: 'Truncated axis', exact: true }).click();
     await submit().click();
     await waitCount(4);
     const data = await read();
-    assert.equal(data.decisions[2].taxonomy_id, 'lan-liu-preview');
-    assert.equal(data.decisions[3].taxonomy_id, 'lo-preview');
+    assert.equal(data.decisions[2].taxonomy_id, 'lan-liu');
+    assert.equal(data.decisions[3].taxonomy_id, 'lan-liu');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download metadata.jsonl', exact: true }).click();
@@ -161,7 +201,10 @@ const fs = require('node:fs/promises');
     assert.equal(lines.length, 4);
     assert.equal(lines[0].high_quality, false);
     assert.equal(lines[1].label, 'no_chart');
-    assert.equal(lines[3].taxonomy_version, 'demo-1');
+    assert.equal(lines[2].taxonomy_version, '2025');
+    assert.deepEqual(lines[2].pitfall_ids, ['lan-liu-004']);
+    assert.equal(lines[3].taxonomy_version, '2025');
+    assert.deepEqual(lines[3].pitfall_ids, ['lan-liu-003']);
     await page.getByRole('button', { name: 'Back to labeling' }).click();
     await page.waitForURL((url) => url.pathname === '/');
     await waitEnabled(quality());
@@ -169,7 +212,22 @@ const fs = require('node:fs/promises');
     await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
     await waitEnabled(quality());
     assert.equal((await read()).decisions.length, 4);
-    for (let i = 5; i <= 8; i++) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('radio', { name: 'Lo et al.', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to labeling' }).click();
+    await waitEnabled(quality());
+    await pitfalls().click();
+    await expandAll.click();
+    assert.equal(await panel.getByRole('checkbox').count(), 74);
+    await search.fill('Truncated Axis');
+    await panel.getByRole('checkbox', { name: 'Truncated Axis', exact: true }).click();
+    await submit().click();
+    await waitCount(5);
+    const loDecision = (await read()).decisions.at(-1);
+    assert.equal(loDecision.taxonomy_id, 'lo');
+    assert.equal(loDecision.taxonomy_version, '2022');
+    assert.deepEqual(loDecision.pitfall_ids, ['lo-015']);
+    for (let i = 6; i <= 8; i++) {
         await waitEnabled(quality());
         await noChart().click();
         await waitCount(i);
@@ -200,11 +258,13 @@ const fs = require('node:fs/promises');
     );
     await pitfalls().click();
     await page.waitForTimeout(400);
-    for (const option of await page.getByRole('checkbox').all()) await option.click();
+    await expandAll.click();
+    await panel.getByRole('checkbox').first().click();
+    await panel.getByRole('checkbox').last().click();
     submitBounds = await submit().boundingBox();
     assert.ok(
         submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= 640,
-        'small screen sheet footer stays visible with all selected',
+        'small screen sheet footer stays visible with selections across the full catalog',
     );
     assert.deepEqual(errors, []);
     console.log(

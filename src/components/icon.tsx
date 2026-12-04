@@ -13,6 +13,8 @@ import Moon from 'lucide-react-native/icons/moon';
 import Sun from 'lucide-react-native/icons/sun';
 import System from 'lucide-react-native/icons/monitor';
 import Settings from 'lucide-react-native/icons/settings';
+import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 
 const icons = {
     close: Close,
@@ -30,6 +32,8 @@ const icons = {
     sun: Sun,
     system: System,
     settings: Settings,
+    chevronDown: ChevronDown,
+    chevronRight: ChevronRight,
 } as const;
 export type IconName = keyof typeof icons;
 export function Icon({

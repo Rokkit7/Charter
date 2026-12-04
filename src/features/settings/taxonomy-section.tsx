@@ -26,7 +26,7 @@ export function TaxonomySection() {
                         <Pressable
                             key={t.id}
                             accessibilityRole="radio"
-                            accessibilityLabel={copy.taxonomyAccessibilityLabel(t.name)}
+                            accessibilityLabel={t.name}
                             aria-checked={selected}
                             accessibilityState={{
                                 checked: selected,
@@ -44,8 +44,7 @@ export function TaxonomySection() {
                             <View style={styles.taxonomyText}>
                                 <Text style={styles.taxonomyName}>{t.name}</Text>
                                 <Text style={styles.taxonomyCount}>
-                                    {t.entries.length} {copy.previewTerms}
-                                    {t.expectedCount} {copy.inPublication}
+                                    {copy.taxonomyTermCount(t.entries.length)}
                                 </Text>
                             </View>
                             {selected && <Icon name="check" color={colors.primary} size={20} />}

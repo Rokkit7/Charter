@@ -1,3 +1,5 @@
+import { defaultTaxonomyId } from './taxonomy.ts';
+
 export type Label = 'chart' | 'no_chart';
 export type ImageRecord = { id: string; file_name: string };
 export type Decision = {
@@ -13,7 +15,7 @@ export type Decision = {
 export type LabelingState = { version: 1; activeTaxonomy: string; decisions: Decision[] };
 export const initialState: LabelingState = {
     version: 1,
-    activeTaxonomy: 'lan-liu-preview',
+    activeTaxonomy: defaultTaxonomyId,
     decisions: [],
 };
 

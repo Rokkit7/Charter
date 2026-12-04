@@ -2,7 +2,7 @@
 SELECT id FROM accounts WHERE role='admin' AND active=1 LIMIT 1
 
 -- name: createAccount
-INSERT INTO accounts(id,email,password_hash,role) VALUES(?,?,?,?)
+INSERT INTO accounts(id,email,password_hash,role,taxonomy_id) VALUES(?,?,?,?,?)
 
 -- name: accountIdByEmail
 SELECT id FROM accounts WHERE email=?
@@ -119,4 +119,4 @@ UPDATE accounts SET password_hash=? WHERE id=? AND password_hash=? AND active=1
 INSERT INTO labels VALUES(?,?,?,?,?) ON CONFLICT(account_id,image_id) DO UPDATE SET decision_json=excluded.decision_json,sequence=excluded.sequence
 
 -- name: createInitialAdmin
-INSERT INTO accounts(id,email,password_hash,role) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT id FROM accounts WHERE role='admin' AND active=1)
+INSERT INTO accounts(id,email,password_hash,role,taxonomy_id) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT id FROM accounts WHERE role='admin' AND active=1)

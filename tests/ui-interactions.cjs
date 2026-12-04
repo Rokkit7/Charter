@@ -260,7 +260,10 @@ const os = require('node:os');
         );
         await button('Pitfalls').click();
         await page.waitForTimeout(700);
-        assert.equal(await page.getByRole('textbox').count(), 0);
+        assert.equal(
+            await page.getByRole('textbox', { name: 'Search categories or labels' }).count(),
+            1,
+        );
         assert.equal(await page.getByRole('button', { name: /^Remove / }).count(), 0);
         const panel = page.getByTestId('pitfall-panel');
         const initial = await panel.boundingBox();
@@ -275,7 +278,10 @@ const os = require('node:os');
             (await panel.boundingBox()).height > initial.height + 50,
             'dragging up expands sheet',
         );
-        await page.getByRole('checkbox', { name: 'Unclear labels' }).click();
+        await page
+            .getByRole('button', { name: 'Misinformation · M1: Inaccuracy', exact: true })
+            .click();
+        await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
         await button('Cancel').click();
         await page.waitForTimeout(400);
         await button('Pitfalls').click();

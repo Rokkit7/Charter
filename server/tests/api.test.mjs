@@ -197,9 +197,9 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         const badTaxonomy = command('alice-operation-4', 1, 'chart');
         badTaxonomy.decision = {
             ...badTaxonomy.decision,
-            taxonomy_id: 'lan-liu-preview',
-            taxonomy_version: 'demo-1',
-            pitfall_ids: ['demo-lo-01'],
+            taxonomy_id: 'lan-liu',
+            taxonomy_version: '2025',
+            pitfall_ids: ['lo-001'],
         };
         assert.equal((await call(endpoint, a.token, badTaxonomy)).status, 400);
         const personal = (await (await call('/api/export', a.token)).text())
@@ -231,7 +231,7 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         );
         const taxonomy = {
             type: 'taxonomy',
-            taxonomy_id: 'lo-preview',
+            taxonomy_id: 'lo',
             operation_id: 'alice-taxonomy-1',
             expected_revision: 2,
         };
@@ -239,7 +239,7 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
         const again = await login(alice.email, 'alice-test-password');
         assert.equal(
             (await (await call('/api/workspace', again.token)).json()).state.activeTaxonomy,
-            'lo-preview',
+            'lo',
         );
         assert.equal((await call('/api/accounts')).status, 401);
         assert.equal((await call('/api/accounts', a.token)).status, 403);

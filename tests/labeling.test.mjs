@@ -92,13 +92,13 @@ test('quality and pitfall invariants are enforced', () => {
 });
 test('taxonomy preferences do not rewrite historical taxonomy IDs or versions', () => {
     const d = decision({
-        taxonomy_id: 'demo-ll',
-        taxonomy_version: 'demo-1',
+        taxonomy_id: 'lan-liu',
+        taxonomy_version: '2025',
         pitfall_ids: ['p1', 'p2'],
     });
-    const state = { ...recordDecision(initialState, d), activeTaxonomy: 'demo-lo' };
+    const state = { ...recordDecision(initialState, d), activeTaxonomy: 'lo' };
     const row = JSON.parse(exportManifest(images, state));
-    assert.equal(row.taxonomy_id, 'demo-ll');
+    assert.equal(row.taxonomy_id, 'lan-liu');
     assert.deepEqual(row.pitfall_ids, ['p1', 'p2']);
     assert.equal(exportManifest(images, undoDecision(state)), '');
 });

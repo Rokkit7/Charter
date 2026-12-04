@@ -4,6 +4,6 @@ export type Taxonomy = {
     id: TaxonomyId;
     name: string;
     version: string;
-    expectedCount: number;
     entries: Pitfall[];
 };
+export const defaultTaxonomyId = 'lan-liu';

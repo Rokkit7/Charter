@@ -1,4 +1,5 @@
 import { accountPolicy } from '../../src/config/account-policy.ts';
+import { defaultTaxonomyId } from '../../src/domain/taxonomy.ts';
 import { securityPolicy } from './config/security.ts';
 import { hashPassword, verifyPassword, dummyPasswordHash } from './passwords.ts';
 import { serverCopy } from './content/en.ts';
@@ -52,7 +53,7 @@ export class AuthService {
         try {
             const created = this.db
                 .prepare(initialAdminOnly ? sql.createInitialAdmin : sql.createAccount)
-                .run(account.id, email, encoded, role);
+                .run(account.id, email, encoded, role, defaultTaxonomyId);
             if (created.changes !== 1)
                 throw new ServiceError(
                     409,

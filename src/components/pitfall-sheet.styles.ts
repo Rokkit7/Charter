@@ -1,4 +1,4 @@
-import { layout } from '@/ui/tokens';
+import { layout, radius } from '@/ui/tokens';
 import { StyleSheet } from 'react-native';
 import type { ThemeColors } from '@/constants/palette';
 
@@ -10,6 +10,7 @@ export const createStyles = (colors: ThemeColors) =>
         backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
         sheet: {
             width: '100%',
+            flexShrink: 1,
             maxWidth: layout.contentWidth,
             backgroundColor: colors.background,
             borderTopLeftRadius: 28,
@@ -36,16 +37,29 @@ export const createStyles = (colors: ThemeColors) =>
         reference: { flex: 1, minHeight: 0, width: '100%' },
         subtitle: { color: colors.muted, fontSize: 12, marginTop: 4 },
         titleText: { flex: 1 },
-        listContent: { paddingBottom: 10 },
+        catalogToolbar: { flexDirection: 'row', gap: 8 },
+        catalogSearch: { flex: 1, minWidth: 0 },
+        catalogToggle: { width: 114 },
+        listContent: { paddingBottom: 10, gap: 6 },
         list: { flex: 1, minHeight: 0 },
-        category: {
-            fontSize: 10,
-            letterSpacing: 1.4,
-            color: colors.muted,
-            fontWeight: '600',
-            marginTop: 15,
-            marginBottom: 6,
+        categoryButton: {
+            minHeight: layout.minimumTarget,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            backgroundColor: colors.surface,
+            borderRadius: radius.sm,
         },
+        category: {
+            flex: 1,
+            fontSize: 13,
+            color: colors.ink,
+            fontWeight: '600',
+        },
+        categoryOptions: { paddingHorizontal: 10 },
+        emptyCatalog: { color: colors.muted, paddingVertical: 10 },
         option: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 12 },
         checkbox: {
             width: 23,

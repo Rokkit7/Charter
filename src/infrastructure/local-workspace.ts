@@ -31,8 +31,21 @@ export class LocalWorkspace implements WorkspaceGateway {
 
     async load() {
         const raw = await AsyncStorage.getItem(KEY);
-        const state = raw ? parseSavedState(raw) : initialState;
+        const saved = raw ? parseSavedState(raw) : initialState;
+        const activeTaxonomy =
+            saved.activeTaxonomy === 'lan-liu-preview'
+                ? 'lan-liu'
+                : saved.activeTaxonomy === 'lo-preview'
+                  ? 'lo'
+                  : saved.activeTaxonomy;
+        const decisions = saved.decisions.filter(
+            (decision) =>
+                decision.taxonomy_id !== 'lan-liu-preview' && decision.taxonomy_id !== 'lo-preview',
+        );
+        const state = { ...saved, activeTaxonomy, decisions };
         validateWorkspaceState(state, images, taxonomies);
+        if (activeTaxonomy !== saved.activeTaxonomy || decisions.length !== saved.decisions.length)
+            await AsyncStorage.setItem(KEY, JSON.stringify(state));
         this.data = { ...this.data, state, revision: this.revision };
         return this.data;
     }
