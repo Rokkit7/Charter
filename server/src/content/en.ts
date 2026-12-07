@@ -2,7 +2,7 @@ import { accountPolicy } from '../../../src/config/account-policy.ts';
 export const serverCopy = {
     passwordServiceBusy: 'Sign-in is temporarily busy. Please try again shortly.',
     anActiveAdministratorAlreadyExistsSign:
-        'An active administrator already exists. Sign in with that account, or use the server account command to provision another.',
+        'An active administrator already exists. Sign in, use reset-admin-password to regain access, or use account to provision another.',
     aValidEmailIsRequired: 'A valid email is required.',
     passwordMustContain12256Characters: `Password must contain ${accountPolicy.passwordMinLength}–${accountPolicy.passwordMaxLength} characters.`,
     invalidAccountRole: 'Invalid account role.',
@@ -11,6 +11,7 @@ export const serverCopy = {
     signInToOpenYourWorkspace: 'Sign in to open your workspace.',
     youCannotRevokeYourOwnAccount: 'You cannot revoke your own account.',
     accountWasNotFound: 'Account was not found.',
+    activeAdminWasNotFound: 'No active administrator has that email address.',
     chooseADifferentPassword: 'Choose a different password.',
     signInAgain: 'Sign in again.',
     currentPasswordIsIncorrect: 'Current password is incorrect.',
@@ -23,8 +24,6 @@ export const serverCopy = {
     emptyChartPfManifest: 'The ChartPF manifest has no image records.',
     demoSetupIsDisabledInProduction: 'Demo setup is disabled in production.',
     usageBackupDestinationSqlite: 'Usage: backup <destination.sqlite>',
-    commandsSetupEmailStatusAccountRevoke:
-        'Commands: setup [email], status, account, revoke, import, import-chartpf, demo, backup. See server/README.md.',
     databaseSchemaIsNewerThanThis: 'Database schema is newer than this server.',
     jSONIsRequired: 'JSON is required.',
     requestIsTooLarge: 'Request is too large.',
@@ -83,6 +82,11 @@ export const cliCopy = {
         `Source revision changed at ${name}. Import a new revision instead.`,
     adminCreated: (email: string) => `Administrator created: ${email}`,
     initialPassword: (password: string) => `Initial password: ${password}`,
+    usageResetAdminPassword: 'Usage: reset-admin-password <admin-email>',
+    adminPasswordReset: (email: string) =>
+        `Password reset for ${email}. Existing sessions signed out.`,
+    commands:
+        'Commands: setup [email], reset-admin-password <admin-email>, status, account, revoke, import, import-chartpf, demo, backup. See server/README.md.',
     setupHelp: 'Save this password, then sign in and change it under Settings → Manage account.',
     setupReady: 'No dataset was imported. Account management is ready to use.',
     created: (role: string, email: string) => `Created ${role}: ${email}`,

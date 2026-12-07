@@ -25,6 +25,12 @@ try {
         console.log(cliCopy.initialPassword(password));
         console.log(cliCopy.setupHelp);
         console.log(cliCopy.setupReady);
+    } else if (command === 'reset-admin-password') {
+        if (args.length !== 1 || !args[0].trim()) throw new Error(cliCopy.usageResetAdminPassword);
+        const password = randomBytes(securityPolicy.setup.passwordBytes).toString('base64url');
+        const email = await new AuthService(db).resetAdminPassword(args[0], password);
+        console.log(cliCopy.adminPasswordReset(email));
+        console.log(cliCopy.initialPassword(password));
     } else if (command === 'status') {
         const accounts = db.prepare(sql.accountStatus).all();
         const dataset = db.prepare(sql.activeDatasetStatus).get();
@@ -72,7 +78,7 @@ try {
         if (!args[0]) throw new Error(serverCopy.usageBackupDestinationSqlite);
         await backup(db, resolve(args[0]));
         console.log(cliCopy.backupComplete);
-    } else throw new Error(serverCopy.commandsSetupEmailStatusAccountRevoke);
+    } else throw new Error(cliCopy.commands);
 } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

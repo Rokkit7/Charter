@@ -159,19 +159,44 @@ export class AuthService {
         if (!row) throw new ServiceError(401, 'unauthorized', serverCopy.signInAgain);
         if (!(await verifyPassword(currentPassword, row.password_hash)).valid)
             throw new ServiceError(400, 'credentials', serverCopy.currentPasswordIsIncorrect);
+        await this.replacePassword(account.id, row.password_hash, newPassword, tokenHash(token));
+    }
+
+    async resetAdminPassword(email: string, newPassword: string) {
+        requireValue(
+            newPassword.length >= accountPolicy.passwordMinLength &&
+                newPassword.length <= accountPolicy.passwordMaxLength,
+            serverCopy.passwordMustContain12256Characters,
+        );
+        const row = this.db.prepare(sql.credentialsByEmail).get(email.trim().toLowerCase()) as
+            AccountRow | undefined;
+        if (!row?.active || row.role !== 'admin')
+            throw new ServiceError(404, 'not_found', serverCopy.activeAdminWasNotFound);
+        await this.replacePassword(row.id, row.password_hash, newPassword);
+        return row.email;
+    }
+
+    private async replacePassword(
+        accountId: string,
+        currentHash: string,
+        newPassword: string,
+        keepSessionHash?: string,
+    ) {
         const encoded = await hashPassword(newPassword);
         this.db.exec(sql.beginTransaction);
         try {
             const result = this.db
                 .prepare(sql.replacePasswordHash)
-                .run(encoded, account.id, row.password_hash);
+                .run(encoded, accountId, currentHash);
             if (result.changes !== 1)
                 throw new ServiceError(
                     409,
                     'account_changed',
                     serverCopy.accountChangedSignInAgainBefore,
                 );
-            this.db.prepare(sql.deleteOtherSessions).run(account.id, tokenHash(token));
+            if (keepSessionHash)
+                this.db.prepare(sql.deleteOtherSessions).run(accountId, keepSessionHash);
+            else this.db.prepare(sql.deleteAccountSessions).run(accountId);
             this.db.exec(sql.commitTransaction);
         } catch (error) {
             this.db.exec(sql.rollbackTransaction);
