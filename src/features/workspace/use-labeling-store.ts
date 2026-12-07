@@ -18,6 +18,7 @@ import { appConfig } from '@/config/app';
 import type { Decision, Label } from '@/domain/labeling';
 import { initialState, openImages } from '@/domain/labeling';
 import { useToast } from '@/providers/toast-provider';
+import { applyCommand, applyPending, staleStateCodes, type SaveTask } from './pending-commands';
 
 const empty: WorkspaceData = {
     state: initialState,
@@ -44,37 +45,56 @@ export function useLabelingStore() {
     const [url, setUrl] = useState(appConfig.defaultServerUrl);
     const { show } = useToast();
     const [skipped, setSkipped] = useState<string[]>([]);
+    const [deferred, setDeferred] = useState<string[]>([]);
     const [focusId, setFocusId] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
     const gateway = useRef<WorkspaceGateway | null>(null);
     const identity = useRef('');
     const lock = useRef(false);
-    const pending = useRef<{
-        command: WorkspaceCommand;
-        message: string | null;
-        focus?: string;
-    } | null>(null);
-    const accept = useCallback(async (snapshot: WorkspaceData) => {
-        const nextIdentity = `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
-        if (identity.current !== nextIdentity) {
-            await Image.clearMemoryCache();
-            identity.current = nextIdentity;
-            setSkipped([]);
-            setFocusId(null);
-        }
-        setData(snapshot);
+    const confirmed = useRef<WorkspaceData>(empty);
+    const saveQueue = useRef<SaveTask[]>([]);
+    const saveWorker = useRef<Promise<void> | null>(null);
+    const requeue = useCallback((imageId: string) => {
+        setDeferred((ids) => [...ids.filter((id) => id !== imageId), imageId]);
     }, []);
-    const failure = useCallback((cause: unknown) => {
-        const code = cause instanceof WorkspaceError ? cause.code : 'storage';
-        setErrorCode(code);
-        setError(cause instanceof WorkspaceError ? cause.message : copy.couldNotSaveOnThisDevice);
-        if (code === 'unauthorized') {
-            setData(empty);
-            setAuthRequired(true);
-            setAccess('signed-out');
-            setReady(false);
-            void Image.clearMemoryCache().catch(() => {});
-        }
+    const dropQueuedSaves = useCallback(() => {
+        for (const task of saveQueue.current) task.resolve(false);
+        saveQueue.current = [];
     }, []);
+    const accept = useCallback(
+        async (snapshot: WorkspaceData) => {
+            const nextIdentity = `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
+            if (identity.current !== nextIdentity) {
+                await Image.clearMemoryCache();
+                identity.current = nextIdentity;
+                dropQueuedSaves();
+                setSkipped([]);
+                setDeferred([]);
+                setFocusId(null);
+            }
+            confirmed.current = snapshot;
+            setData(applyPending(snapshot, saveQueue.current));
+        },
+        [dropQueuedSaves],
+    );
+    const failure = useCallback(
+        (cause: unknown) => {
+            const code = cause instanceof WorkspaceError ? cause.code : 'storage';
+            setErrorCode(code);
+            setError(
+                cause instanceof WorkspaceError ? cause.message : copy.couldNotSaveOnThisDevice,
+            );
+            if (code === 'unauthorized') {
+                setData(empty);
+                dropQueuedSaves();
+                setAuthRequired(true);
+                setAccess('signed-out');
+                setReady(false);
+                void Image.clearMemoryCache().catch(() => {});
+            }
+        },
+        [dropQueuedSaves],
+    );
     const load = useCallback(async () => {
         if (lock.current) return;
         lock.current = true;
@@ -98,8 +118,9 @@ export function useLabelingStore() {
             setReady(true);
             setAccess(active.kind === 'local' ? 'demo' : 'authenticated');
             setAuthRequired(false);
-            pending.current = null;
+            setSaving(false);
             setErrorCode('');
+            return true;
         } catch (cause) {
             const code = cause instanceof WorkspaceError ? cause.code : 'storage';
             setErrorCode(code);
@@ -108,6 +129,7 @@ export function useLabelingStore() {
                 current === 'checking' || code === 'unauthorized' ? 'signed-out' : current,
             );
             setError(cause instanceof Error ? cause.message : copy.couldNotOpenYourWorkspaceRetry);
+            return false;
         } finally {
             lock.current = false;
             setBusy(false);
@@ -130,7 +152,7 @@ export function useLabelingStore() {
         if (
             !(active instanceof HttpWorkspace) ||
             lock.current ||
-            pending.current ||
+            saveQueue.current.length > 0 ||
             discoveryInFlight.current
         )
             return true;
@@ -144,7 +166,8 @@ export function useLabelingStore() {
                 failure(new WorkspaceError('unauthorized', copy.sessionAccountChanged));
                 return false;
             }
-            if (!lock.current && !pending.current && snapshot.dataset) await accept(snapshot);
+            if (!lock.current && saveQueue.current.length === 0 && snapshot.dataset)
+                await accept(snapshot);
             setDatasetCheckError(false);
             return true;
         } catch (cause) {
@@ -165,45 +188,91 @@ export function useLabelingStore() {
         appConfig.datasetPollIntervalMs,
         appConfig.datasetPollMaxIntervalMs,
     );
-    const persist = async (command: WorkspaceCommand, message: string | null, focus?: string) => {
-        if (lock.current || !gateway.current) return false;
-        lock.current = true;
-        setBusy(true);
-        setError(null);
-        pending.current = { command, message, focus };
-        try {
-            await accept(await gateway.current.execute(command));
-            if (message) show(message);
-            if (focus) {
-                setFocusId(focus);
-                setSkipped((ids) => ids.filter((id) => id !== focus));
+    const flushSaveQueue = useCallback(() => {
+        if (saveWorker.current) return saveWorker.current;
+        if (!saveQueue.current.length) return Promise.resolve();
+        setSaving(true);
+        const work = async () => {
+            while (saveQueue.current.length > 0) {
+                const task = saveQueue.current[0];
+                const active = gateway.current;
+                if (!active) break;
+                if (!task.assigned) {
+                    task.assigned = {
+                        ...task.command,
+                        expected_revision: confirmed.current.revision,
+                    };
+                }
+                try {
+                    const snapshot = await active.execute(task.assigned);
+                    saveQueue.current.shift();
+                    await accept(snapshot);
+                    if (task.message) show(task.message);
+                    if (task.focus) {
+                        setFocusId(task.focus);
+                        setSkipped((ids) => ids.filter((id) => id !== task.focus));
+                    }
+                    task.resolve(true);
+                    setErrorCode('');
+                } catch (cause) {
+                    if (cause instanceof WorkspaceError && staleStateCodes.includes(cause.code))
+                        task.assigned = undefined;
+                    task.resolve(false);
+                    failure(cause);
+                    return;
+                }
             }
-            pending.current = null;
-            setErrorCode('');
-            return true;
-        } catch (cause) {
-            failure(cause);
-            return false;
-        } finally {
-            lock.current = false;
-            setBusy(false);
-        }
-    };
+        };
+        const promise = work().finally(() => {
+            if (saveWorker.current === promise) saveWorker.current = null;
+            setSaving(saveWorker.current !== null);
+        });
+        saveWorker.current = promise;
+        return promise;
+    }, [accept, failure, show]);
+    const enqueue = useCallback(
+        (command: WorkspaceCommand, message: string | null, focus?: string, optimistic = false) => {
+            if (!gateway.current || error) return Promise.resolve(false);
+            const saved = new Promise<boolean>((resolve) => {
+                saveQueue.current.push({
+                    command,
+                    message,
+                    focus,
+                    optimistic,
+                    resolve,
+                });
+            });
+            if (optimistic) setData((snapshot) => applyCommand(snapshot, command));
+            void flushSaveQueue();
+            return saved;
+        },
+        [error, flushSaveQueue],
+    );
     const { state, images } = data;
-    const queue = openImages(images, state, skipped);
+    const open = openImages(images, state, skipped);
+    const deferredIds = new Set(deferred);
+    const openById = new Map(open.map((image) => [image.id, image]));
+    const queue = [
+        ...open.filter((image) => !deferredIds.has(image.id)),
+        ...deferred.flatMap((id) => {
+            const image = openById.get(id);
+            return image ? [image] : [];
+        }),
+    ];
     const focused = queue.find((image) => image.id === focusId);
     const orderedQueue = focused
         ? [focused, ...queue.filter((image) => image.id !== focusId)]
         : queue;
     const current = orderedQueue[0];
     const taxonomy = data.taxonomies.find((t) => t.id === state.activeTaxonomy)!;
-    const blocked = busy || !!error || !ready || authRequired;
+    const blocked = busy || saving || !!error || !ready || authRequired;
+    const interactionBlocked = busy || !!error || !ready || authRequired;
     const decide = async (
         label: Label,
         quality = false,
         pitfalls?: { taxonomy: Taxonomy; ids: string[] },
     ) => {
-        if (blocked || !current || (pitfalls && !pitfalls.ids.length)) return false;
+        if (interactionBlocked || !current || (pitfalls && !pitfalls.ids.length)) return false;
         if (
             pitfalls &&
             pitfalls.ids.some((id) => !pitfalls.taxonomy.entries.some((p) => p.id === id))
@@ -220,14 +289,18 @@ export function useLabelingStore() {
             operation_id: id,
             updated_at: new Date().toISOString(),
         };
-        return persist(
+        const task = enqueue(
             { type: 'decision', decision, operation_id: id, expected_revision: data.revision },
             pitfalls ? copy.pitfallsSaved(pitfalls.ids.length) : null,
+            undefined,
+            !pitfalls,
         );
+        if (pitfalls) return task;
+        return true;
     };
     const undo = async () => {
-        if (!blocked && state.decisions.length)
-            await persist(
+        if (!interactionBlocked && state.decisions.length) {
+            void enqueue(
                 {
                     type: 'undo',
                     operation_id: operationId(),
@@ -235,23 +308,29 @@ export function useLabelingStore() {
                 },
                 'Last decision undone. Review this image again.',
                 state.decisions.at(-1)!.image_id,
+                true,
             );
+            return true;
+        }
+        return false;
     };
     const retry = async () => {
-        if (
-            ['revision_conflict', 'operation_conflict', 'account_changed'].includes(errorCode) ||
-            !ready ||
-            !pending.current
-        ) {
+        if (!saveQueue.current.length) {
             await load();
             return;
         }
-        const task = pending.current;
-        await persist(task.command, task.message, task.focus);
+        if (staleStateCodes.includes(errorCode)) {
+            if (!(await load())) return;
+            saveQueue.current[0].assigned = undefined;
+        } else {
+            setError(null);
+            setErrorCode('');
+        }
+        void flushSaveQueue();
     };
     const changeTaxonomy = async (id: TaxonomyId) => {
         if (!blocked && data.dataset)
-            await persist(
+            await enqueue(
                 {
                     type: 'taxonomy',
                     taxonomy_id: id,
@@ -265,12 +344,13 @@ export function useLabelingStore() {
         open: () => Promise<{ gateway: WorkspaceGateway; data: WorkspaceData }>,
         message?: string,
     ) => {
-        if (lock.current) return false;
+        if (lock.current || saveWorker.current) return false;
         lock.current = true;
         setBusy(true);
         setError(null);
         try {
             const next = await open();
+            dropQueuedSaves();
             await accept(next.data);
             gateway.current?.dispose();
             gateway.current = next.gateway;
@@ -281,7 +361,7 @@ export function useLabelingStore() {
             setAuthRequired(false);
             setSkipped([]);
             setFocusId(null);
-            pending.current = null;
+            confirmed.current = next.data;
             setErrorCode('');
             if (message) show(message);
             return true;
@@ -299,7 +379,7 @@ export function useLabelingStore() {
             'Signed in to your research workspace',
         );
     const disconnect = async () => {
-        if (lock.current) return false;
+        if (lock.current || saveWorker.current) return false;
         lock.current = true;
         setBusy(true);
         setError(null);
@@ -316,8 +396,10 @@ export function useLabelingStore() {
             setAuthRequired(false);
             setReady(false);
             setSkipped([]);
+            setDeferred([]);
             setFocusId(null);
-            pending.current = null;
+            dropQueuedSaves();
+            confirmed.current = empty;
             setErrorCode('');
             show(copy.signedOut);
             return true;
@@ -371,13 +453,14 @@ export function useLabelingStore() {
         authRequired,
         ready,
         access,
-        busy,
+        busy: busy || saving,
         error,
         errorCode,
         current,
         queue: orderedQueue,
         taxonomy,
         blocked,
+        interactionBlocked,
         skipped,
         decide,
         undo,
@@ -392,11 +475,12 @@ export function useLabelingStore() {
         datasetCheckError,
         refreshDataset,
         skip: () => {
-            if (!blocked && current) {
+            if (!interactionBlocked && current) {
                 setSkipped((ids) => [...ids, current.id]);
                 show(copy.skippedForThisSessionImageRemains);
             }
         },
+        requeue,
         restoreSkipped: () => setSkipped([]),
     };
 }
