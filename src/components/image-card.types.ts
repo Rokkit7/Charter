@@ -5,11 +5,13 @@ export type ImageCardHandle = { perform: (action: CardAction) => Promise<void> }
 export type ImageCardProps = {
     ref?: Ref<ImageCardHandle>;
     image: DisplayImage;
+    active: boolean;
     disabled: boolean;
     onDecision: (action: CardAction) => Promise<boolean>;
     onPitfalls: () => void;
     onSkip: () => void;
-    onReady: (ready: boolean) => void;
+    onLoadFailure: (imageId: string) => void;
+    onReady: (source: DisplayImage['source'] | null) => void;
     onAnimating: (busy: boolean) => void;
     onFullscreen: () => void;
     onQuality: () => void;

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { routes } from '@/config/app';
 import type { ImageCardHandle, CardAction } from '@/components/image-card';
 import type { Taxonomy } from '@/domain/taxonomy';
 import { useLabeling } from '@/providers/labeling-provider';
+import type { DisplayImage } from '@/application/display-image';
 export function useLabelingScreen() {
     const store = useLabeling();
     useEffect(() => {
@@ -13,20 +14,28 @@ export function useLabelingScreen() {
     const [sheet, setSheet] = useState<{ imageId: string; taxonomy: Taxonomy } | null>(null);
     const [fullscreen, setFullscreen] = useState(false);
     const [transitioning, setTransitioning] = useState(false);
-    const [loadedId, setLoadedId] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<{
+        id: string;
+        source: DisplayImage['source'];
+    } | null>(null);
     const [celebration, setCelebration] = useState(0);
-    const { current, state, taxonomy, blocked, queue, ready, images } = store;
+    const { current, state, taxonomy, interactionBlocked: blocked, queue, ready, images } = store;
+    const currentId = current?.id;
+    const preview = loaded?.id === currentId ? loaded?.source : undefined;
     const completed = state.decisions.length;
     const activeSheet = sheet && sheet.imageId === current?.id ? sheet : null;
-    const canDecide =
-        !blocked && loadedId === current?.id && !activeSheet && !transitioning && !fullscreen;
+    const canDecide = !blocked && preview != null && !activeSheet && !transitioning && !fullscreen;
     const openPitfalls = () => {
         if (canDecide && current) setSheet({ imageId: current.id, taxonomy });
     };
     const perform = (action: CardAction) => {
         if (canDecide) void card.current?.perform(action);
     };
-    const onReady = (loaded: boolean) => setLoadedId(loaded && current ? current.id : null);
+    const onReady = useCallback(
+        (source: DisplayImage['source'] | null) =>
+            setLoaded(currentId && source != null ? { id: currentId, source } : null),
+        [currentId],
+    );
     const onQuality = () => setCelebration((value) => value + 1);
     const onDecision = (action: CardAction) =>
         store.decide(action === 'no_chart' ? 'no_chart' : 'chart', action === 'quality');
@@ -37,6 +46,7 @@ export function useLabelingScreen() {
         store,
         card,
         current,
+        preview,
         state,
         taxonomy,
         blocked,

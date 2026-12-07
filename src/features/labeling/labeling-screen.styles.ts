@@ -76,17 +76,8 @@ export const createStyles = (colors: ThemeColors) =>
         },
         empty: { padding: 23, alignItems: 'center', gap: 15 },
         datasetFeedback: { height: 64, width: '100%', justifyContent: 'center' },
-        bufferImage: { width: 1, height: 1 },
         body: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center' },
         completeMark: { fontSize: 45, color: colors.primary },
         completeTitle: { fontSize: 23, fontWeight: '700', color: colors.ink, textAlign: 'center' },
         restore: { alignSelf: 'stretch' },
-        preload: {
-            position: 'absolute',
-            width: 1,
-            height: 1,
-            opacity: 0,
-            overflow: 'hidden',
-            bottom: 0,
-        },
     });

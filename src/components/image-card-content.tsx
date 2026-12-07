@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Text, View } from 'react-native';
 import type { DisplayImage } from '@/application/display-image';
 import { copy } from '@/content/en';
@@ -8,6 +9,7 @@ import { Button, IconButton } from './controls';
 import { createStyles } from './image-card.styles';
 import type { ImageCardProps } from './image-card.types';
 import type { CardInteraction } from './use-card-interaction';
+import { useCardPreview } from './use-card-preview';
 type CardContentProps = { props: ImageCardProps; interaction: CardInteraction };
 
 export function CardHeader({ props, interaction }: CardContentProps) {
@@ -46,41 +48,46 @@ export function CardFooter({ image }: { image: DisplayImage }) {
     );
 }
 function CardImage({ props, interaction }: CardContentProps) {
-    const { image, onReady, onSkip } = props;
+    const { image, active, onReady, onSkip, onLoadFailure } = props;
     const { loaded, failed, attempt, setLoaded, setFailed, setAttempt } = interaction;
     const { colors } = useTheme();
     const styles = useThemedStyles(createStyles);
-    const markLoaded = () => {
-        setLoaded(true);
-        onReady(true);
-    };
-    const markFailed = () => {
+    // The card is keyed to the workspace and image. A save replaces the snapshot, not its image.
+    const [original] = useState(() => image.source);
+    const [priority] = useState<'high' | 'low'>(() => (active ? 'high' : 'low'));
+    const markFailed = useCallback(() => {
         setFailed(true);
         setLoaded(false);
-        onReady(false);
-    };
+        onLoadFailure(image.id);
+    }, [image.id, onLoadFailure, setFailed, setLoaded]);
+    const source = useCardPreview(original, attempt, priority, markFailed);
+    useEffect(() => {
+        if (active) onReady(loaded ? source : null);
+    }, [active, loaded, onReady, source]);
     return (
         <>
-            {!failed && (
+            {!failed && source != null && (
                 <Image
                     key={attempt}
-                    source={image.source}
+                    source={source}
                     style={styles.image}
                     contentFit="contain"
                     cachePolicy="memory-disk"
-                    accessibilityLabel={copy.unlabeledImage(image.title)}
+                    loading="eager"
+                    priority={priority}
+                    accessibilityLabel={active ? copy.unlabeledImage(image.title) : undefined}
                     draggable={false}
-                    onLoad={markLoaded}
+                    onLoad={() => setLoaded(true)}
                     onError={markFailed}
                 />
             )}
-            {!loaded && !failed && (
+            {active && !loaded && !failed && (
                 <View style={styles.loading}>
                     <ActivityIndicator color={colors.primary} />
                     <Text style={styles.muted}>{copy.loadingImage}</Text>
                 </View>
             )}
-            {failed && (
+            {active && failed && (
                 <View style={styles.loading}>
                     <Text style={styles.errorTitle}>{copy.imageUnavailable}</Text>
                     <Text style={styles.muted}>{copy.imageFailureHint}</Text>
@@ -137,7 +144,7 @@ export function CardSurface({ props, interaction }: CardContentProps) {
     return (
         <View {...interaction.pan.panHandlers} style={styles.imageArea}>
             <CardImage props={props} interaction={interaction} />
-            <TapRipple interaction={interaction} />
+            {props.active && <TapRipple interaction={interaction} />}
         </View>
     );
 }

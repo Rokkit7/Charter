@@ -8,10 +8,10 @@ const play = (animation: Animated.CompositeAnimation) =>
     new Promise<boolean>((resolve) => animation.start(({ finished }) => resolve(finished)));
 export function useCardInteraction({
     ref,
+    active,
     disabled,
     onDecision,
     onPitfalls,
-    onReady,
     onAnimating,
     onQuality,
 }: ImageCardProps) {
@@ -31,21 +31,22 @@ export function useCardInteraction({
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {
+        if (!active) return;
         const animation = Animated.timing(entrance, {
             toValue: 1,
             duration: reduced ? 0 : 280,
             easing: Easing.out(Easing.cubic),
-            useNativeDriver: false,
+            useNativeDriver: true,
         });
         animation.start();
         return () => animation.stop();
-    }, [entrance, reduced]);
+    }, [active, entrance, reduced]);
     const reset = useCallback(
         () =>
             play(
                 Animated.spring(position, {
                     toValue: { x: 0, y: 0 },
-                    useNativeDriver: false,
+                    useNativeDriver: true,
                     friction: 8,
                     tension: 90,
                 }),
@@ -65,7 +66,7 @@ export function useCardInteraction({
                     Animated.timing(sparks, {
                         toValue: 1,
                         duration: reduced ? 0 : 700,
-                        useNativeDriver: false,
+                        useNativeDriver: true,
                     }).start();
                     quality.setValue(0);
                     if (reduced) quality.setValue(1);
@@ -74,7 +75,7 @@ export function useCardInteraction({
                             Animated.sequence([
                                 Animated.spring(quality, {
                                     toValue: 1,
-                                    useNativeDriver: false,
+                                    useNativeDriver: true,
                                     friction: 6,
                                     tension: 130,
                                 }),
@@ -91,7 +92,7 @@ export function useCardInteraction({
                         toValue: target,
                         duration: reduced ? 0 : 310,
                         easing: Easing.in(Easing.cubic),
-                        useNativeDriver: false,
+                        useNativeDriver: true,
                     }),
                 );
                 if (!finished) return;
@@ -176,7 +177,7 @@ export function useCardInteraction({
                                 toValue: 1,
                                 duration: reduced ? 0 : 650,
                                 easing: Easing.out(Easing.cubic),
-                                useNativeDriver: false,
+                                useNativeDriver: true,
                             }).start();
                             if (now - lastTap.current < 300) {
                                 lastTap.current = 0;

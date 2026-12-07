@@ -8,7 +8,6 @@ import { useLabelingScreen } from './use-labeling-screen';
 import { LabelingHeader } from './labeling-header';
 import { WorkspaceContent } from './workspace-content';
 import { LabelingActions } from './labeling-actions';
-import { ImageBuffer } from './image-buffer';
 import { LabelingOverlays } from './labeling-overlays';
 export default function LabelingScreen() {
     const model = useLabelingScreen();
@@ -24,7 +23,6 @@ export default function LabelingScreen() {
                     {model.store.dataset && <LabelingActions model={model} />}
                     {!model.activeSheet && <SaveFeedback />}
                 </View>
-                <ImageBuffer model={model} />
                 <LabelingOverlays model={model} />
             </SafeAreaView>
         </ScreenTransition>

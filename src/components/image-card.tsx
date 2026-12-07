@@ -12,11 +12,17 @@ export function ImageCard(props: ImageCardProps) {
     const interaction = useCardInteraction(props);
     const { width, position, entrance } = interaction;
     return (
-        <View style={styles.deck}>
+        <View
+            style={[styles.deck, !props.active && styles.bufferedDeck]}
+            pointerEvents={props.active ? 'auto' : 'none'}
+            aria-hidden={!props.active}
+            importantForAccessibility={props.active ? 'auto' : 'no-hide-descendants'}
+            testID={props.active ? undefined : 'buffered-card'}
+        >
             <View style={[styles.back, styles.backLeft]} />
             <View style={[styles.back, styles.backRight]} />
             <Animated.View
-                testID="image-card"
+                testID={props.active ? 'image-card' : undefined}
                 style={[
                     styles.card,
                     {
@@ -51,7 +57,7 @@ export function ImageCard(props: ImageCardProps) {
                 <CardHeader props={props} interaction={interaction} />
                 <CardSurface props={props} interaction={interaction} />
                 <CardFooter image={props.image} />
-                <CardOverlays interaction={interaction} />
+                {props.active && <CardOverlays interaction={interaction} />}
             </Animated.View>
         </View>
     );

@@ -44,10 +44,14 @@ const { join, resolve } = require('node:path');
         const url = `http://localhost:${api.address().port}`;
         const errors = [];
 
-        async function signIn(email, password, hasDataset = true) {
+        async function signIn(email, password, hasDataset = true, imageRequests = []) {
             const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
             const page = await context.newPage();
             page.on('pageerror', (error) => errors.push(error.message));
+            page.on('request', (request) => {
+                if (request.url().startsWith(`${url}/api/images/`))
+                    imageRequests.push(request.url().split('/').at(-1));
+            });
             await page.goto(client);
             await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
             await page.getByRole('textbox', { name: 'Server URL' }).fill(url);
@@ -89,6 +93,15 @@ const { join, resolve } = require('node:path');
                 'browser does not store bearer tokens',
             );
             return page;
+        }
+
+        async function bufferedSources(page) {
+            const buffered = page.getByTestId('buffered-card').locator('img');
+            await page.waitForFunction(() => {
+                const imgs = [...document.querySelectorAll('[data-testid="buffered-card"] img')];
+                return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth);
+            });
+            return buffered.evaluateAll((images) => images.map((image) => image.src));
         }
 
         async function confirmSignOut(page) {
@@ -235,8 +248,17 @@ const { join, resolve } = require('node:path');
         console.log(
             'PASS: account creation, login, restore, password change, sign-out/revocation without a dataset; live import then enables labeling.',
         );
-        const a = await signIn(alice.email, 'alice-browser-password');
-        const firstImage = workspace.snapshot(alice).images[0].id;
+        const aliceImageRequests = [];
+        const a = await signIn(alice.email, 'alice-browser-password', true, aliceImageRequests);
+        const [firstImage, nextImage, thirdImage, fourthImage] = workspace
+            .snapshot(alice)
+            .images.map((image) => image.id);
+        const [secondPreview, thirdPreview] = await bufferedSources(a);
+        assert.deepEqual(
+            [...aliceImageRequests].sort(),
+            [firstImage, nextImage, thirdImage].sort(),
+            'previews for the next two images finish before the first decision',
+        );
         const actionsBefore = await a
             .getByRole('button', { name: 'No Chart', exact: true })
             .boundingBox();
@@ -281,6 +303,13 @@ const { join, resolve } = require('node:path');
             'progress interpolates through intermediate values',
         );
         await a.unroute('**/commands');
+        assert.equal(
+            await a.getByTestId('image-card').locator('img').getAttribute('src'),
+            secondPreview,
+        );
+        assert.equal((await bufferedSources(a))[0], thirdPreview);
+        assert.equal(aliceImageRequests.filter((id) => id === nextImage).length, 1);
+        assert.equal(aliceImageRequests.filter((id) => id === fourthImage).length, 1);
         assert.equal(workspace.snapshot(alice).state.decisions.length, 1);
         assert.equal(await a.getByTestId('toast').count(), 0, 'Chart does not toast');
         const b = await signIn(bob.email, 'bob-browser-password');
@@ -324,10 +353,13 @@ const { join, resolve } = require('node:path');
         assert.equal(await a.getByTestId('toast').count(), 0, 'High Quality does not toast');
         await a.reload();
         await a.getByRole('button', { name: 'Settings', exact: true }).click();
-        await a.getByText(alice.email + ' · Labeler', { exact: true }).waitFor();
+        assert.equal(await a.getByRole('button', { name: 'Sign out', exact: true }).count(), 0);
+        assert.equal(await a.getByText(alice.email, { exact: true }).count(), 0);
         const download = a.waitForEvent('download');
         await a.getByRole('button', { name: 'Download metadata.jsonl' }).click();
         assert.equal((await download).suggestedFilename(), 'metadata.jsonl');
+        await a.getByRole('button', { name: 'Manage account', exact: true }).click();
+        await a.getByText(alice.email, { exact: true }).waitFor();
         await confirmSignOut(a);
         await a.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
         await a.reload();
@@ -385,7 +417,26 @@ const { join, resolve } = require('node:path');
         await carol.getByRole('button', { name: 'Back to account', exact: true }).click();
         await confirmSignOut(carol);
         await carol.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
-        const updatedCarol = await signIn('carol@charter.test', 'carol-updated-password');
+        const carolImageRequests = [];
+        const updatedCarol = await signIn(
+            'carol@charter.test',
+            'carol-updated-password',
+            true,
+            carolImageRequests,
+        );
+        const [pitfallNextPreview] = await bufferedSources(updatedCarol);
+        await updatedCarol.getByRole('button', { name: 'Pitfalls', exact: true }).click();
+        await updatedCarol.getByRole('button', { name: 'Expand all', exact: true }).click();
+        await updatedCarol.getByRole('checkbox').first().click();
+        await updatedCarol.getByRole('button', { name: 'Submit (1)', exact: true }).click();
+        await updatedCarol.getByTestId('pitfall-panel').waitFor({ state: 'detached' });
+        assert.equal(
+            await updatedCarol.getByTestId('image-card').locator('img').getAttribute('src'),
+            pitfallNextPreview,
+        );
+        await bufferedSources(updatedCarol);
+        assert.equal(carolImageRequests.filter((id) => id === firstImage).length, 1);
+        assert.equal(carolImageRequests.filter((id) => id === nextImage).length, 1);
         await owner
             .getByRole('button', { name: 'Revoke access for carol@charter.test', exact: true })
             .click();

@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Button } from '@/components/controls';
 import { ImageCard } from '@/components/image-card';
 import { LoadingState } from '@/components/loading-state';
-import { routes } from '@/config/app';
+import { appConfig, routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './labeling-screen.styles';
@@ -45,24 +45,39 @@ function QueueSummary({ model }: { model: LabelingScreenModel }) {
     );
 }
 export function WorkspaceContent({ model }: { model: LabelingScreenModel }) {
-    const { store, ready, current, card, blocked, activeSheet, fullscreen } = model;
+    const { store, ready, current } = model;
     if (store.authRequired) return <SignedOutWorkspace />;
     if (!ready) return <LoadingState label={copy.openingYourWorkspace} />;
     if (!store.dataset) return <UnassignedWorkspace />;
     if (!current) return <QueueSummary model={model} />;
     return (
-        <ImageCard
-            ref={card}
-            key={`${store.account?.id ?? 'local'}:${store.dataset.id}:${current.id}`}
-            image={current}
-            disabled={blocked || !!activeSheet || fullscreen}
-            onReady={model.onReady}
-            onAnimating={model.setTransitioning}
-            onQuality={model.onQuality}
-            onDecision={model.onDecision}
-            onPitfalls={model.openPitfalls}
-            onSkip={store.skip}
-            onFullscreen={model.openFullscreen}
+        <WorkspaceCards
+            key={`${store.serverUrl}:${store.account?.id ?? 'local'}:${store.dataset.id}`}
+            model={model}
         />
     );
+}
+
+function WorkspaceCards({ model }: { model: LabelingScreenModel }) {
+    const { card, queue, blocked, activeSheet, fullscreen, store } = model;
+    // Keep an image mounted when it moves from the buffer into the active position.
+    return queue
+        .slice(0, appConfig.preloadCount + 1)
+        .map((image, index) => (
+            <ImageCard
+                ref={index === 0 ? card : undefined}
+                key={image.id}
+                image={image}
+                active={index === 0}
+                disabled={index !== 0 || blocked || !!activeSheet || fullscreen}
+                onReady={model.onReady}
+                onAnimating={model.setTransitioning}
+                onQuality={model.onQuality}
+                onDecision={model.onDecision}
+                onPitfalls={model.openPitfalls}
+                onSkip={store.skip}
+                onLoadFailure={store.requeue}
+                onFullscreen={model.openFullscreen}
+            />
+        ));
 }
