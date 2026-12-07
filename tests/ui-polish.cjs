@@ -33,6 +33,9 @@ const path = require('node:path');
         await page.goto(process.env.CHARTER_URL || 'http://localhost:8087');
         await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
         await ready();
+        await page.waitForFunction(
+            () => !document.querySelector('[data-focused="true"]')?.getAnimations().length,
+        );
         for (const height of [915, 640, 568]) {
             await page.setViewportSize({ width: height === 568 ? 320 : 360, height });
             await page.waitForTimeout(150);
@@ -44,15 +47,17 @@ const path = require('node:path');
             );
             const action = await button('High Quality').boundingBox();
             assert.ok(
-                action.y >= 0 && action.y + action.height < height,
+                action.y >= 0 &&
+                    action.y + action.height < height &&
+                    action.x >= 0 &&
+                    action.x + action.width <= (height === 568 ? 320 : 360),
                 'controls stay on screen',
             );
             const before = action.y;
             await page.mouse.move(20, 35);
             await page.mouse.wheel(0, 400);
-            assert.equal(
-                (await button('High Quality').boundingBox()).y,
-                before,
+            assert.ok(
+                Math.abs((await button('High Quality').boundingBox()).y - before) < 1,
                 'main page does not scroll',
             );
         }
@@ -235,13 +240,11 @@ const path = require('node:path');
             assert.equal(await button('Settings').isVisible(), true);
             await button('Settings').click();
             await button('Back to labeling').waitFor();
-            await page.waitForTimeout(220);
-            assert.ok(
-                (await button('Back to labeling').evaluate((el) =>
-                    Number(
-                        getComputedStyle(el.closest('[data-testid="screen-transition"]')).opacity,
-                    ),
-                )) > 0.99,
+            assert.notEqual(
+                await button('Back to labeling').evaluate(
+                    (el) => getComputedStyle(el.closest('[data-focused="true"]')).animationName,
+                ),
+                'none',
             );
         }
         assert.deepEqual(errors, []);

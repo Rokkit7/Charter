@@ -48,18 +48,8 @@ const os = require('node:os');
         await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
         await button('High Quality').waitFor();
         await ready();
-        for (const name of [
-            'No Chart',
-            'Chart',
-            'Pitfalls',
-            'High Quality',
-            'Undo last decision',
-        ]) {
-            assert.equal(
-                (await button(name).innerText()).trim(),
-                '',
-                'action controls contain icons only',
-            );
+        for (const name of ['No Chart', 'Chart', 'Pitfalls', 'High Quality']) {
+            assert.equal((await button(name).innerText()).trim(), name);
         }
         assert.equal(await page.getByRole('button', { name: /export/i }).count(), 0);
         assert.ok(!(await page.locator('body').innerText()).includes('remaining'));

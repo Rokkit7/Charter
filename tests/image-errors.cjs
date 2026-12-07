@@ -12,8 +12,6 @@ const assert = require('node:assert/strict');
         await p.route(blocked, (r) => r.abort());
         await p.goto(process.env.CHARTER_URL || 'http://localhost:8087');
         await p.getByRole('button', { name: 'Use local demo', exact: true }).click();
-        await p.getByText('Image unavailable', { exact: true }).waitFor();
-        await p.getByRole('button', { name: 'Skip', exact: true }).click();
         await p.getByText('field-notes.png', { exact: true }).waitFor();
         assert.equal(await p.evaluate(() => localStorage.getItem('charter:demo:v1')), null);
         for (let i = 1; i <= 7; i++) {
@@ -31,8 +29,6 @@ const assert = require('node:assert/strict');
                 i,
             );
         }
-        await p.getByText('You’re through the queue.', { exact: true }).waitFor();
-        await p.getByRole('button', { name: 'Review skipped images' }).click();
         await p.getByText('Image unavailable', { exact: true }).waitFor();
         await p.unroute(blocked);
         await p.getByRole('button', { name: 'Retry image', exact: true }).click();
@@ -54,7 +50,7 @@ const assert = require('node:assert/strict');
         const manifest = await p.evaluate(async () => await (await fetch('/manifest.json')).json());
         assert.equal(manifest.display, 'standalone');
         console.log(
-            'PASS: unavailable image, session-only Skip, skipped-queue recovery, Retry image, completion, manifest.',
+            'PASS: unavailable image is requeued, Retry image recovers it, completion, manifest.',
         );
     } finally {
         await b.close();

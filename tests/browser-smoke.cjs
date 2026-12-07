@@ -97,7 +97,7 @@ const fs = require('node:fs/promises');
     assert.equal(await inaccuracy.getAttribute('aria-expanded'), 'true');
     await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
     await page.getByRole('checkbox', { name: 'Mathematical error' }).click();
-    await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
+    await page.getByRole('button', { name: 'Remove Data-visual disproportion' }).click();
     assert.equal(
         await page
             .getByRole('checkbox', { name: 'Data-visual disproportion' })
