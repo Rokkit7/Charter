@@ -8,7 +8,15 @@ import { styles } from './image-viewer.styles';
 import { useImageDownload } from './use-image-download';
 import { ViewerHeader, ViewerViewport } from './image-viewer-content';
 
-export function ImageViewer({ image, onClose }: { image: DisplayImage; onClose: () => void }) {
+export function ImageViewer({
+    image,
+    preview,
+    onClose,
+}: {
+    image: DisplayImage;
+    preview?: DisplayImage['source'];
+    onClose: () => void;
+}) {
     const { colors, dark } = useTheme();
     const download = useImageDownload(image);
     return (
@@ -16,7 +24,7 @@ export function ImageViewer({ image, onClose }: { image: DisplayImage; onClose: 
             <StatusBar style={dark ? 'light' : 'dark'} />
             <SafeAreaView style={[styles.page, { backgroundColor: colors.background }]}>
                 <ViewerHeader image={image} onClose={onClose} download={download} />
-                <ViewerViewport image={image} />
+                <ViewerViewport image={image} source={preview ?? image.source} />
                 {!!download.error && (
                     <Text
                         accessibilityLiveRegion="polite"

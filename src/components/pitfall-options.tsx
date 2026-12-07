@@ -39,6 +39,39 @@ function matchingCategories(categories: Category[], query: string) {
         .filter((category) => category.entries.length > 0);
 }
 
+export function SelectedPitfalls({ model }: { model: PitfallSheetModel }) {
+    const styles = useThemedStyles(createStyles);
+    const { colors } = useTheme();
+    const { selected, taxonomy, blocked, toggle } = model;
+    if (!selected.length) return null;
+    return (
+        <ScrollView
+            horizontal
+            style={styles.selection}
+            contentContainerStyle={styles.chips}
+            keyboardShouldPersistTaps="handled"
+        >
+            {taxonomy.entries
+                .filter((entry) => selected.includes(entry.id))
+                .map((entry) => (
+                    <Pressable
+                        key={entry.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={copy.removePitfall(entry.label)}
+                        disabled={blocked}
+                        onPress={() => toggle(entry.id)}
+                        style={styles.chip}
+                    >
+                        <Text numberOfLines={1} style={styles.chipText}>
+                            {entry.label}
+                        </Text>
+                        <Icon name="close" color={colors.ink} size={16} />
+                    </Pressable>
+                ))}
+        </ScrollView>
+    );
+}
+
 function PitfallOption({
     pitfall,
     checked,

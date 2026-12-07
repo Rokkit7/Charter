@@ -8,14 +8,23 @@ import {
     View,
 } from 'react-native';
 import type { Taxonomy } from '@/domain/taxonomy';
+import type { DisplayImage } from '@/application/display-image';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './pitfall-sheet.styles';
 import { usePitfallSheet } from './use-pitfall-sheet';
 import { PitfallActions, PitfallHeader, PitfallPreview } from './pitfall-sheet-content';
-import { PitfallOptions } from './pitfall-options';
+import { PitfallOptions, SelectedPitfalls } from './pitfall-options';
 
-export function PitfallSheet({ taxonomy, onClose }: { taxonomy: Taxonomy; onClose: () => void }) {
+export function PitfallSheet({
+    taxonomy,
+    preview,
+    onClose,
+}: {
+    taxonomy: Taxonomy;
+    preview: DisplayImage['source'];
+    onClose: () => void;
+}) {
     const model = usePitfallSheet(taxonomy, onClose);
     const styles = useThemedStyles(createStyles);
     const { motion, blocked } = model;
@@ -38,7 +47,7 @@ export function PitfallSheet({ taxonomy, onClose }: { taxonomy: Taxonomy; onClos
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                     style={[styles.workspace, { paddingTop: motion.insets.top }]}
                 >
-                    <PitfallPreview model={model} />
+                    <PitfallPreview model={model} source={preview} />
                     <Animated.View
                         accessibilityViewIsModal
                         testID="pitfall-panel"
@@ -54,6 +63,7 @@ export function PitfallSheet({ taxonomy, onClose }: { taxonomy: Taxonomy; onClos
                     >
                         <PitfallHeader model={model} />
                         <PitfallOptions model={model} />
+                        <SelectedPitfalls model={model} />
                         <PitfallActions model={model} />
                     </Animated.View>
                 </KeyboardAvoidingView>

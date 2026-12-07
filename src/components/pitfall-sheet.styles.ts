@@ -73,5 +73,18 @@ export const createStyles = (colors: ThemeColors) =>
         checked: { backgroundColor: colors.primary, borderColor: colors.primary },
         check: { color: colors.onPrimary, fontWeight: '700', fontSize: 17 },
         optionLabel: { fontSize: 15, color: colors.ink, flex: 1 },
+        selection: { flexGrow: 0 },
+        chips: { gap: 8 },
+        chip: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            minHeight: 44,
+            maxWidth: 250,
+            borderRadius: radius.sm,
+            paddingHorizontal: 10,
+            backgroundColor: colors.lavender,
+        },
+        chipText: { color: colors.ink, fontSize: 12, flexShrink: 1 },
         actions: { flexDirection: 'row', gap: 12, paddingTop: 2 },
     });

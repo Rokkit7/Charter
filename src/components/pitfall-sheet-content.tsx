@@ -1,13 +1,17 @@
 import { Image } from 'expo-image';
 import { Animated, Text, View } from 'react-native';
 import { copy } from '@/content/en';
+import type { DisplayImage } from '@/application/display-image';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { Button, IconButton, SaveFeedback } from './controls';
 import { createStyles } from './pitfall-sheet.styles';
 import type { PitfallSheetModel } from './use-pitfall-sheet';
 type ContentProps = { model: PitfallSheetModel };
 
-export function PitfallPreview({ model }: ContentProps) {
+export function PitfallPreview({
+    model,
+    source,
+}: ContentProps & { source: DisplayImage['source'] }) {
     const styles = useThemedStyles(createStyles);
     const { current, motion } = model;
     return (
@@ -17,7 +21,8 @@ export function PitfallPreview({ model }: ContentProps) {
         >
             {current && (
                 <Image
-                    source={current.source}
+                    source={source}
+                    cachePolicy="memory"
                     contentFit="contain"
                     style={styles.reference}
                     accessibilityLabel={copy.currentImageReference(current.title)}

@@ -33,7 +33,13 @@ function viewerAccessibility(controller: ReturnType<typeof useViewerMotion>['con
               },
           };
 }
-export function ViewerViewport({ image }: { image: DisplayImage }) {
+export function ViewerViewport({
+    image,
+    source,
+}: {
+    image: DisplayImage;
+    source: DisplayImage['source'];
+}) {
     const { motion, controller, setViewport, setImageSize } = useViewerMotion();
     const [surface, setSurface] = useState<ComponentRef<typeof View> | null>(null);
     const handlers = useViewerInput(surface, controller);
@@ -77,7 +83,8 @@ export function ViewerViewport({ image }: { image: DisplayImage }) {
                 ]}
             >
                 <Image
-                    source={image.source}
+                    source={source}
+                    cachePolicy="memory"
                     contentFit="contain"
                     style={styles.image}
                     draggable={false}
