@@ -32,6 +32,7 @@ export function IconButton({
     tone = 'quiet',
     size = 52,
     celebration = 0,
+    showLabel,
 }: {
     icon: IconName;
     label: string;
@@ -40,6 +41,7 @@ export function IconButton({
     tone?: Tone;
     size?: number;
     celebration?: number;
+    showLabel?: boolean;
 }) {
     const { colors } = useTheme();
     const styles = useThemedStyles(createStyles);
@@ -58,7 +60,7 @@ export function IconButton({
     }, [celebration, sparks]);
     const ink = iconInk(tone, colors);
     return (
-        <View style={{ width: size, height: size, zIndex: hint ? 10 : 0 }}>
+        <View style={{ minWidth: size, zIndex: hint ? 10 : 0 }}>
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={label}
@@ -70,21 +72,24 @@ export function IconButton({
                 onFocus={() => setHint(true)}
                 onBlur={() => setHint(false)}
                 style={({ pressed }) => [
-                    styles.iconButton,
-                    styles[tone],
-                    {
-                        width: size,
-                        height: size,
-                        borderRadius: size / 2,
-                    },
+                    styles.iconAction,
                     disabled && styles.disabled,
                     pressed && styles.pressed,
                 ]}
             >
-                <Icon name={icon} color={ink} size={size > 55 ? 28 : 23} />
+                <View
+                    style={[
+                        styles.iconButton,
+                        styles[tone],
+                        { width: size, height: size, borderRadius: size / 2 },
+                    ]}
+                >
+                    <Icon name={icon} color={ink} size={size > 55 ? 28 : 23} />
+                    {!!celebration && <SparkBurst progress={sparks} color={colors.gold} />}
+                </View>
+                {showLabel && <Text style={styles.iconLabel}>{label}</Text>}
             </Pressable>
-            {!!celebration && <SparkBurst progress={sparks} color={colors.gold} />}
-            {hint && (
+            {hint && !showLabel && (
                 <View pointerEvents="none" style={styles.tooltip}>
                     <Text style={styles.tooltipText}>{label}</Text>
                 </View>

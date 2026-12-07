@@ -10,7 +10,7 @@ import { createStyles } from './account-screen.styles';
 import { AccountSection, AccountNote } from './account-section';
 import { SignOutAction } from './sign-out-action';
 function AccountSummary() {
-    const { account } = useLabeling();
+    const { account, dataset } = useLabeling();
     const styles = useThemedStyles(createStyles);
     return (
         <AccountSection title={copy.accountOverview}>
@@ -18,6 +18,7 @@ function AccountSummary() {
             <AccountNote>
                 {account?.role === 'admin' ? copy.administrator : copy.labeler}
             </AccountNote>
+            {dataset && <AccountNote>{dataset.name}</AccountNote>}
         </AccountSection>
     );
 }
@@ -49,7 +50,7 @@ export default function AccountScreen() {
     const styles = useThemedStyles(createStyles);
     return (
         <PageShell
-            title={copy.account}
+            title={copy.manageAccount}
             backLabel={copy.backToSettings}
             onBack={() => router.dismissTo(routes.settings)}
         >

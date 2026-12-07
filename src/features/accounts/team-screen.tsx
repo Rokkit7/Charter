@@ -8,14 +8,14 @@ import { routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './account-screen.styles';
-import { AccountSection, AccountNote } from './account-section';
+import { AccountNote } from './account-section';
 import { useTeamAccounts } from './use-team-accounts';
 import { TeamAccountRow } from './team-account-row';
 function TeamDirectory() {
     const team = useTeamAccounts();
     const styles = useThemedStyles(createStyles);
     return (
-        <AccountSection>
+        <View style={styles.directory}>
             <View style={styles.row}>
                 <Button disabled={team.disabled} onPress={() => router.push(routes.createAccount)}>
                     {copy.createAccount}
@@ -29,12 +29,13 @@ function TeamDirectory() {
                 </Button>
             </View>
             {team.loading && <LoadingState label={copy.loadingAccounts} compact />}
-            {team.accounts.map((person) => (
+            {team.accounts.map((person, index) => (
                 <TeamAccountRow
                     key={person.id}
                     person={person}
                     ownId={team.ownId}
                     disabled={team.disabled}
+                    divider={index < team.accounts.length - 1}
                     onRevoke={team.select}
                 />
             ))}
@@ -50,7 +51,7 @@ function TeamDirectory() {
                     onConfirm={team.revoke}
                 />
             )}
-        </AccountSection>
+        </View>
     );
 }
 export default function TeamScreen() {

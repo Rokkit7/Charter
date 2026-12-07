@@ -2,8 +2,6 @@ import { accountPolicy } from '@/config/account-policy';
 /** English product copy. Stable keys allow adding locales without changing views. */
 export const copy = {
     localWorkspaceIdentity: 'Local demo · Saved on this device',
-    workspaceIdentity: (email: string, role: 'admin' | 'labeler') =>
-        `${email} · ${role === 'admin' ? 'Administrator' : 'Labeler'}`,
     taxonomyTermCount: (count: number) => `${count} published terms`,
     charts: 'Charts',
     noChartStat: 'No chart',
@@ -13,8 +11,6 @@ export const copy = {
     systemAppearance: 'System',
     lightAppearance: 'Light',
     darkAppearance: 'Dark',
-    demoStorageHint: 'Sample dataset · Progress saved on this device',
-    serverStorageHint: 'Shared dataset · Progress saved on the server',
     sampleTag: 'SAMPLE',
     datasetTag: 'DATASET',
     unlabeledImage: (title: string) => `Unlabeled image: ${title}`,
@@ -30,6 +26,7 @@ export const copy = {
     collapsePitfalls: 'Collapse pitfalls',
     saving: 'Saving…',
     submitPitfalls: (count: number) => `Submit${count ? ` (${count})` : ''}`,
+    removePitfall: (label: string) => `Remove ${label}`,
     dismissNotification: 'Dismiss notification',
     localDemoBadge: 'LOCAL DEMO',
     workspaceBadge: 'WORKSPACE',
@@ -147,8 +144,6 @@ export const copy = {
     chart: 'Chart',
     highQuality: 'High Quality',
     backToLabeling: 'Back to labeling',
-    accountWorkspace: 'Account & workspace',
-    revision: ' · Revision ',
     signInToSharedWorkspace: 'Sign in to shared workspace',
     manageAccount: 'Manage account',
     leaveDemo: 'Leave demo',
@@ -156,7 +151,6 @@ export const copy = {
     yourProgress: 'Your progress',
     downloadTeamLabels: 'Download team labels',
     appearance: 'Appearance',
-    developmentVersion: 'CHARTER / DEVELOPMENT 0.4',
     imagePrefix: 'IMAGE ',
     openImageFullscreen: 'Open image fullscreen',
     loadingImage: 'Loading image…',

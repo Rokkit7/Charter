@@ -48,14 +48,6 @@ export const createStyles = (colors: ThemeColors) =>
         stat: { flex: 1, alignItems: 'center', gap: 7 },
         statValue: { color: colors.primaryDark, fontSize: 28, fontWeight: '600' },
         statLabel: { color: colors.muted, fontSize: 11 },
-        exportButton: { flexDirection: 'row' },
-        localNote: { fontSize: 11, textAlign: 'center', color: colors.muted },
-        version: {
-            textAlign: 'center',
-            fontSize: 9,
-            color: colors.muted,
-            letterSpacing: 1.6,
-            marginTop: -12,
-        },
+        exportButton: { flexDirection: 'row', gap: 10 },
         error: { color: colors.red, fontSize: 13, lineHeight: 19 },
     });

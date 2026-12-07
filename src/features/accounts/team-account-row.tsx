@@ -9,16 +9,18 @@ export function TeamAccountRow({
     person,
     ownId,
     disabled,
+    divider,
     onRevoke,
 }: {
     person: ManagedAccount;
     ownId?: string;
     disabled: boolean;
+    divider: boolean;
     onRevoke: (person: ManagedAccount) => void;
 }) {
     const styles = useThemedStyles(createStyles);
     return (
-        <View style={styles.person}>
+        <View style={[styles.person, divider && styles.personDivider]}>
             <Text style={styles.identity}>
                 {person.email}
                 {person.id === ownId ? copy.currentAccountSuffix : ''}

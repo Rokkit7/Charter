@@ -15,10 +15,11 @@ export const createStyles = (colors: ThemeColors) =>
         note: { fontSize: 13, lineHeight: 21, color: colors.muted },
         error: { fontSize: 13, lineHeight: 21, color: colors.red },
         row: { flexDirection: 'row', gap: 10 },
-        person: {
+        directory: { gap: spacing.lg },
+        person: { gap: 10 },
+        personDivider: {
             borderBottomWidth: 1,
             borderBottomColor: colors.line,
             paddingBottom: 20,
-            gap: 10,
         },
     });

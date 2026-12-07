@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { copy } from '@/content/en';
 import { IconButton } from '@/components/controls';
 import { useThemedStyles } from '@/ui/use-themed-styles';
@@ -6,6 +6,8 @@ import { createStyles } from './labeling-screen.styles';
 import type { LabelingScreenModel } from './use-labeling-screen';
 export function LabelingActions({ model }: { model: LabelingScreenModel }) {
     const styles = useThemedStyles(createStyles);
+    const { width } = useWindowDimensions();
+    const voteSize = width < 360 ? 48 : 62;
     const {
         store,
         transitioning,
@@ -29,14 +31,16 @@ export function LabelingActions({ model }: { model: LabelingScreenModel }) {
             />
             <IconButton
                 label={copy.noChart}
+                showLabel
                 icon="close"
                 tone="red"
                 disabled={!canDecide}
                 onPress={() => perform('no_chart')}
-                size={62}
+                size={voteSize}
             />
             <IconButton
                 label={copy.pitfalls}
+                showLabel
                 icon="pitfalls"
                 tone="secondary"
                 disabled={!canDecide}
@@ -45,14 +49,16 @@ export function LabelingActions({ model }: { model: LabelingScreenModel }) {
             />
             <IconButton
                 label={copy.chart}
+                showLabel
                 icon="check"
                 tone="green"
                 disabled={!canDecide}
                 onPress={() => perform('chart')}
-                size={62}
+                size={voteSize}
             />
             <IconButton
                 label={copy.highQuality}
+                showLabel
                 icon="star"
                 tone="gold"
                 disabled={!canDecide}
