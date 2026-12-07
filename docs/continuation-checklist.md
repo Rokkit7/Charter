@@ -6,7 +6,9 @@ size and complexity limits in every TSX file. No deployment has been performed.
 
 ## Next work that does not need the dataset
 
-1. Add a forgotten-password / account recovery flow. Agree whether an administrator issues a temporary reset link or
+1. Add an in-app account recovery flow. Server operators can already
+   [reset an administrator password](../server/README.md#reset-an-admin-password). Agree whether an
+   administrator issues a temporary reset link or
    users request one through verified email. Store only a hash of a short-lived, single-use reset token, rate-limit the
    endpoints, avoid exposing account existence, and revoke old sessions when the password changes. Test expiration,
    replay, wrong-token, revoked-account, and successful recovery cases. Current password change requires the old password.
@@ -30,7 +32,8 @@ size and complexity limits in every TSX file. No deployment has been performed.
    JSONL remains one complete JSON record per line; multiline pretty-printing would break that format.
 4. Configure scheduled protected backups of both SQLite and private images, monitoring, and a documented restore drill
    on the selected host. The repository already includes an online database backup command and integration restore test.
-5. Verify on physical devices: safe areas and keyboard, red sign-out confirmation, native transitions, haptics, pinch /
+5. [Run Charter on your LAN](../server/README.md#phone-over-wi-fi) and verify on physical devices:
+   safe areas and keyboard, red sign-out confirmation, native transitions, haptics, pinch /
    pan / 90-degree rotation, image save and JSONL download, password-manager prompts, background/resume, and slow/offline
    connections. Browser tests and native bundling do not replace these checks.
 6. Build/distribute with EAS when native delivery is selected. For installed web delivery, use HTTPS and test installation
