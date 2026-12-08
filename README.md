@@ -1,56 +1,174 @@
-# Welcome to your Expo app 👋
+# Charter
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**A swipe-based labeling app for building a chart dataset.** Reviewers go through images one at a time and decide:
+is it a chart, and if so, is it a good one and does it have visualization pitfalls?
 
-## Get started
+|             Gesture | Decision                                                     |
+| ------------------: | ------------------------------------------------------------ |
+|         Swipe right | **Chart**                                                    |
+|          Swipe left | **No Chart**                                                 |
+|            Swipe up | Open the **Pitfalls** sheet (flawed chart)                   |
+|          Double-tap | **High Quality** chart                                       |
+| Undo / Skip buttons | Take back the last decision / skip an image for this session |
 
-1. Install dependencies
+Every reviewer has their own account and labels independently, so several people can label the same images and the
+labels can be compared later. Results export as `metadata.jsonl`, ready to load as a Hugging Face ImageFolder dataset.
 
-   ```bash
-   npm install
-   ```
+Built with Expo (React Native + web) and a small Node + SQLite server. Primary target: Chrome on an Android phone.
 
-2. Start the app
+## How it works
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```mermaid
+flowchart LR
+    HF[(Hugging Face<br/>image dataset)] -- "one-time import (CLI)" --> API
+    App["Charter app<br/>web / Android"] -- "HTTPS + JSON<br/>login, labels, images" --> API["Node API"]
+    API --- DB[(SQLite<br/>accounts, sessions, labels)]
+    API --- Img[(Private image<br/>storage)]
+    API -- "JSONL export" --> Out["metadata.jsonl"]
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+- The server imports a **pinned revision** of a dataset once and keeps private copies of the originals. Apps load
+  images from the server, never directly from Hugging Face.
+- Sign-in is email + password. The web app keeps the session in an HttpOnly cookie, the native app uses a bearer
+  token in secure storage. There is no public registration; admins create accounts.
+- Saving is safe to retry: each decision carries a unique `operation_id` and the `expected_revision` of the
+  workspace. A retried request never creates a second label, and a stale device gets `409` with the current state.
 
-### Other setup steps
+## Quick start
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Requires **Node 24.13+**.
 
-## Learn more
+```sh
+npm ci
+npm run server:manage -- demo     # first run only: creates an admin and 8 synthetic sample images
+npm run server                    # terminal 1: API on http://localhost:8090
+npx expo start --port 8087        # terminal 2: app; press w to open the browser
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Open `http://localhost:8087`, set **Server URL** to `http://localhost:8090` and sign in with the credentials the
+`demo` command printed.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+For real data, run `npm run server:manage -- setup admin@example.org` instead of `demo` and
+[import a dataset](server/README.md#import-images). The ChartPF dataset (5,806 images) has a ready-made importer.
 
-## Join the community
+> **Tip:** the API only accepts known browser origins because the session cookie would otherwise be usable by any
+> website. Outside production it accepts the configured origin (`http://localhost:8087`) and any other localhost
+> port.
 
-Join our community of developers creating universal apps.
+## Features
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Swipe, tap and button controls with haptic thresholds, undo, and a per-session skip list
+- Full-screen image viewer with pinch, pan, rotate and download of the original image
+- Two published pitfall catalogs to choose from, searchable and grouped by category
+    - Lan & Liu (76 terms, `lan-liu` v2025) — [paper](https://doi.org/10.1109/TVCG.2024.3456341), [FlawViz](https://flawviz.github.io/)
+    - Lo et al. (74 terms, `lo` v2022) — [paper](https://doi.org/10.1111/cgf.14559), [coding data](https://osf.io/download/q9n8m/)
+- Accounts with `admin` and `labeler` roles; admins manage the team in the app
+- Personal export and an admin-only team export (one line per account and image)
+- Automatic discovery of a dataset imported after sign-in
+- Light and dark themes, reduced-motion support and screen-reader labels
+- A built-in demo mode with synthetic images, no server needed
+
+## Project layout
+
+```
+src/
+  app/              Expo Router routes (declarative entry points only)
+  features/         Screens and the hooks behind each workflow: labeling, auth, accounts, settings, workspace
+  components/       UI by role: image-card, image-viewer, pitfalls, labeling, feedback, forms, layout
+  domain/           Platform-independent rules: labels, taxonomies, validation, export format
+  application/      Gateway interfaces (workspace, accounts) the UI depends on
+  infrastructure/   Gateway implementations: workspace (HTTP/local), session, images
+  providers/        React context: labeling store, theme, toasts
+  lib/ hooks/ ui/   Downloads, gesture geometry, shared hooks, design tokens
+  content/ config/  Product copy and client configuration
+server/
+  src/              main + cli entry points, HTTP routes, auth, workspace rules + SQLite, dataset importers
+  migrations/       Versioned SQL schema      sql/ named SQL statements
+tests/ server/tests unit, API and Playwright browser tests
+docs/               Architecture notes and the continuation checklist
+```
+
+More detail on ownership and conventions: [docs/architecture.md](docs/architecture.md).
+
+## Running on a phone
+
+**USB** (closest to the real build):
+
+```powershell
+adb reverse tcp:8087 tcp:8087
+adb reverse tcp:8090 tcp:8090
+npx expo start --web --no-dev --minify --port 8087
+```
+
+Open `http://localhost:8087` on the phone and use `http://localhost:8090` as Server URL.
+Over Wi-Fi, see [server/README.md](server/README.md#phone-over-wi-fi).
+
+An installable Android APK can be built with EAS: `npx eas-cli@latest build --profile preview --platform android`
+(profile in `eas.json`).
+
+## Exported data
+
+**Settings → Export** gives `metadata.jsonl`, one JSON object per labeled image:
+
+```json
+{
+    "file_name": "images/a.png",
+    "label": "chart",
+    "high_quality": true,
+    "taxonomy_id": null,
+    "taxonomy_version": null,
+    "pitfall_ids": []
+}
+```
+
+A pitfall decision is `chart` with `high_quality: false` and the taxonomy and pitfall IDs filled in. To load the
+export with `datasets`, see [server/README.md](server/README.md#export-as-imagefolder).
+
+## Development
+
+```sh
+npm run lint && npm run typecheck && npm test && npm run test:server
+npm run test:web          # Playwright; needs the web app on :8087
+npm run test:workspace    # Playwright against a real temporary API
+npx expo export --platform all   # verify native and web bundling
+```
+
+On Windows set `PLAYWRIGHT_CHANNEL=msedge` to run the browser tests in Edge. `npm run format` applies Prettier.
+
+Project rules in short: product copy lives in `src/content`, SQL in `server/sql/queries.sql`, label invariants in
+`src/domain`, and TSX functions stay small (lint enforces size and complexity limits).
+
+## Troubleshooting
+
+- **"Could not reach the server"** — the API is not running on the Server URL, or the browser origin is not allowed.
+  Run the app on port 8087 or restart the API so it accepts your port.
+- **Sign-in works but you land on "Sign in to open your workspace"** — the browser is not keeping the login cookie.
+  Brave's Shields block cookies between different `localhost` ports; turn Shields off for localhost.
+- **A port stays busy** after stopping:
+  `Get-NetTCPConnection -State Listen -LocalPort 8090, 8087 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
+- **"Email or password is incorrect"** with the right password — accounts belong to one data directory; check that
+  `CHARTER_DATA_DIR` matches the one the API uses.
+
+## Status and roadmap
+
+Working: accounts, labeling, pitfall catalogs, export, backups, retries and conflict handling, tests.
+No deployment has been done yet. Open work:
+
+- Hosting owner, HTTPS domain and persistent storage for the API
+- Scheduled export of the labels to a repository, and scheduled backups of the database and images
+- In-app account recovery (operators can [reset an admin](server/README.md#reset-an-admin-password))
+- Resized previews (the server sends originals) and an offline mode
+- Team review of the pitfall catalogs against their papers, and written labeling guidelines (what counts as _High Quality_)
+- Acceptance test on physical devices
+
+See [docs/continuation-checklist.md](docs/continuation-checklist.md) for the detailed list.
+
+## Documentation
+
+- [server/README.md](server/README.md) — accounts, importing images, configuration, backup and restore
+- [docs/architecture.md](docs/architecture.md) — code organization and conventions
+- [docs/continuation-checklist.md](docs/continuation-checklist.md) — what is left and what must stay out of Git
+
+## License
+
+[MIT](LICENSE). Datasets keep their own licenses; check the terms of any dataset you import.

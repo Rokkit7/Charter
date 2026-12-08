@@ -1,0 +1,53 @@
+import { StyleSheet } from 'react-native';
+import type { ThemeColors } from '@/constants/palette';
+
+export const createStyles = (colors: ThemeColors) =>
+    StyleSheet.create({
+        section: { gap: 15 },
+        sectionTitle: { fontSize: 19, fontWeight: '700', color: colors.ink },
+        appearanceRow: { flexDirection: 'row', gap: 10 },
+        appearance: {
+            flex: 1,
+            borderWidth: 1,
+            borderColor: colors.line,
+            backgroundColor: colors.surface,
+            borderRadius: 14,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 9,
+            paddingVertical: 17,
+        },
+        appearanceLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+        taxonomy: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderWidth: 1,
+            borderColor: colors.line,
+            backgroundColor: colors.surface,
+            borderRadius: 15,
+            padding: 17,
+            gap: 13,
+            minHeight: 83,
+        },
+        selected: { backgroundColor: colors.lavender, borderColor: colors.primary + '66' },
+        radio: {
+            width: 22,
+            height: 22,
+            borderRadius: 12,
+            borderWidth: 1.5,
+            borderColor: colors.muted,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        radioDot: { width: 10, height: 10, borderRadius: 6, backgroundColor: colors.primary },
+        taxonomyText: { flex: 1 },
+        taxonomyName: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+        taxonomyCount: { color: colors.muted, fontSize: 11, marginTop: 6 },
+        note: { color: colors.muted, fontSize: 12, lineHeight: 19 },
+        stats: { flexDirection: 'row', paddingVertical: 5 },
+        stat: { flex: 1, alignItems: 'center', gap: 7 },
+        statValue: { color: colors.primaryDark, fontSize: 28, fontWeight: '600' },
+        statLabel: { color: colors.muted, fontSize: 11 },
+        exportButton: { flexDirection: 'row', gap: 10 },
+        error: { color: colors.red, fontSize: 13, lineHeight: 19 },
+    });

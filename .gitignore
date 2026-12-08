@@ -2,7 +2,6 @@
 
 # dependencies
 node_modules/
-package-lock.json
 
 # Expo
 .expo/
@@ -33,12 +32,39 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 # typescript
 *.tsbuildinfo
 
-example
 
 # generated native folders
 /ios
 /android
+
+# Local server data, private images, sessions, and database backups
+.charter-server/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.keystore
+*.log
+/datasets/
+/private-data/
+/backups/
+**/metadata.jsonl
+**/team-metadata.jsonl
+
+# Local editor and assistant state
+/.idea/
+/.vscode/
+/.claude/
+/.junie/
+/.aiignore
