@@ -16,7 +16,7 @@ import {
 } from '@/infrastructure/workspace-session';
 import { appConfig } from '@/config/app';
 import type { Decision, Label } from '@/domain/labeling';
-import { initialState, openImages } from '@/domain/labeling';
+import { initialState, openImages, orderReviewQueue } from '@/domain/labeling';
 import { useToast } from '@/providers/toast-provider';
 import { applyCommand, applyPending, staleStateCodes, type SaveTask } from './pending-commands';
 
@@ -249,20 +249,7 @@ export function useLabelingStore() {
         [error, flushSaveQueue],
     );
     const { state, images } = data;
-    const open = openImages(images, state, skipped);
-    const deferredIds = new Set(deferred);
-    const openById = new Map(open.map((image) => [image.id, image]));
-    const queue = [
-        ...open.filter((image) => !deferredIds.has(image.id)),
-        ...deferred.flatMap((id) => {
-            const image = openById.get(id);
-            return image ? [image] : [];
-        }),
-    ];
-    const focused = queue.find((image) => image.id === focusId);
-    const orderedQueue = focused
-        ? [focused, ...queue.filter((image) => image.id !== focusId)]
-        : queue;
+    const orderedQueue = orderReviewQueue(openImages(images, state, skipped), deferred, focusId);
     const current = orderedQueue[0];
     const taxonomy = data.taxonomies.find((t) => t.id === state.activeTaxonomy)!;
     const blocked = busy || saving || !!error || !ready || authRequired;
@@ -306,7 +293,7 @@ export function useLabelingStore() {
                     operation_id: operationId(),
                     expected_revision: data.revision,
                 },
-                'Last decision undone. Review this image again.',
+                copy.lastDecisionUndone,
                 state.decisions.at(-1)!.image_id,
                 true,
             );
@@ -337,7 +324,7 @@ export function useLabelingStore() {
                     operation_id: operationId(),
                     expected_revision: data.revision,
                 },
-                'Taxonomy preference saved',
+                copy.taxonomyPreferenceSaved,
             );
     };
     const switchWorkspace = async (
@@ -374,10 +361,7 @@ export function useLabelingStore() {
         }
     };
     const connect = (url: string, email: string, password: string) =>
-        switchWorkspace(
-            () => signInWorkspace(url, email, password),
-            'Signed in to your research workspace',
-        );
+        switchWorkspace(() => signInWorkspace(url, email, password), copy.signedInToWorkspace);
     const disconnect = async () => {
         if (lock.current || saveWorker.current) return false;
         lock.current = true;

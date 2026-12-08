@@ -65,6 +65,25 @@ export function openImages<T extends ImageRecord>(
     return images.filter((image) => !closed.has(image.id));
 }
 
+/** Orders open images: deferred ones go last (in deferral order); a focused image goes first. */
+export function orderReviewQueue<T extends ImageRecord>(
+    open: T[],
+    deferred: string[],
+    focusId: string | null,
+): T[] {
+    const deferredIds = new Set(deferred);
+    const openById = new Map(open.map((image) => [image.id, image]));
+    const queue = [
+        ...open.filter((image) => !deferredIds.has(image.id)),
+        ...deferred.flatMap((id) => {
+            const image = openById.get(id);
+            return image ? [image] : [];
+        }),
+    ];
+    const focused = queue.find((image) => image.id === focusId);
+    return focused ? [focused, ...queue.filter((image) => image.id !== focusId)] : queue;
+}
+
 export function exportManifest(images: ImageRecord[], state: LabelingState): string {
     const paths = new Map(images.map((image) => [image.id, image.file_name]));
     const lines = state.decisions.map((d) => {
