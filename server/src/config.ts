@@ -10,5 +10,6 @@ export function config() {
         port: Number(process.env.CHARTER_PORT ?? 8090),
         clientOrigin: process.env.CHARTER_CLIENT_ORIGIN ?? 'http://localhost:8087',
         secureCookies: process.env.NODE_ENV === 'production',
+        allowLocalOrigins: process.env.NODE_ENV !== 'production',
     };
 }

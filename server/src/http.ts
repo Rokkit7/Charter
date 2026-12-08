@@ -14,6 +14,7 @@ import {
 import { AttemptLimiter } from './http/attempt-limiter.ts';
 import { readCredentials, sessionCookieHeader, type Credentials } from './http/credentials.ts';
 import { sendImageFile } from './http/image-file.ts';
+import { isAllowedOrigin } from './http/origin-policy.ts';
 import { body, send } from './http/response.ts';
 import {
     parseCommand,
@@ -27,6 +28,8 @@ type ServerOptions = {
     repository: WorkspaceRepository;
     storage: string;
     clientOrigin: string;
+    /** Also accept any localhost port as a browser origin (local development only). */
+    allowLocalOrigins?: boolean;
     secureCookies: boolean;
 };
 
@@ -93,11 +96,16 @@ class ApiHandler {
     private allowOrigin(request: IncomingMessage, response: ServerResponse) {
         const origin = request.headers.origin;
         if (!origin) return undefined;
-        if (origin !== this.options.clientOrigin)
+        if (!this.isAllowedOrigin(origin))
             throw new ServiceError(403, 'origin', serverCopy.thisClientOriginIsNotAllowed);
         response.setHeader('Access-Control-Allow-Origin', origin);
         response.setHeader('Access-Control-Allow-Credentials', 'true');
         return origin;
+    }
+
+    private isAllowedOrigin(origin: string) {
+        const { clientOrigin, allowLocalOrigins = false } = this.options;
+        return isAllowedOrigin(origin, clientOrigin, allowLocalOrigins);
     }
 
     private async routeAuthenticated(context: AuthenticatedRequest) {
