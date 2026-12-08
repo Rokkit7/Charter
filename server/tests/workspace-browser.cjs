@@ -6,12 +6,12 @@ const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
 (async () => {
-    const { openDatabase } = await import('../src/database.ts');
-    const { AuthService } = await import('../src/auth.ts');
-    const { WorkspaceService } = await import('../src/workspace.ts');
-    const { SqliteWorkspaceRepository } = await import('../src/sqlite-workspace.ts');
+    const { openDatabase } = await import('../src/persistence/database.ts');
+    const { AuthService } = await import('../src/auth/auth.ts');
+    const { WorkspaceService } = await import('../src/workspace/workspace.ts');
+    const { SqliteWorkspaceRepository } = await import('../src/workspace/sqlite-workspace.ts');
     const { createApi } = await import('../src/http.ts');
-    const { importDataset } = await import('../src/importer.ts');
+    const { importDataset } = await import('../src/import/importer.ts');
     const root = await mkdtemp(join(tmpdir(), 'charter-workspace-browser-'));
     const db = openDatabase(join(root, 'db.sqlite'));
     const storage = join(root, 'images');

@@ -1,6 +1,6 @@
 import { View, useWindowDimensions } from 'react-native';
 import { copy } from '@/content/en';
-import { IconButton } from '@/components/controls';
+import { IconButton } from '@/components/labeling/controls';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './labeling-screen.styles';
 import type { LabelingScreenModel } from './use-labeling-screen';

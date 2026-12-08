@@ -6,13 +6,13 @@ import { errorCodeOf, isUnauthorized, WorkspaceError } from '@/application/works
 import { taxonomies, type TaxonomyId } from '@/data/taxonomies';
 import type { WorkspaceCommand } from '@/domain/workspace';
 import type { NewAccount } from '@/domain/accounts';
-import { HttpWorkspace } from '@/infrastructure/http-workspace';
+import { HttpWorkspace } from '@/infrastructure/workspace/http-workspace';
 import {
     rememberLocal,
     restoreWorkspace,
     signInWorkspace,
     openDemoWorkspace,
-} from '@/infrastructure/workspace-session';
+} from '@/infrastructure/workspace/workspace-session';
 import { appConfig } from '@/config/app';
 import type { Label } from '@/domain/labeling';
 import { initialState, openImages, orderReviewQueue } from '@/domain/labeling';

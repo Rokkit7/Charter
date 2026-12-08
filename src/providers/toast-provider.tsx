@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Toast, type ToastMessage } from '@/components/toast';
+import { Toast, type ToastMessage } from '@/components/feedback/toast';
 
 const Context = createContext<{ show: (message: string) => void } | null>(null);
 export function ToastProvider({ children }: PropsWithChildren) {

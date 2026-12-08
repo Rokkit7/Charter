@@ -2,7 +2,7 @@ import { apiPaths } from '../../src/domain/api-paths.ts';
 import { securityPolicy } from './config/security.ts';
 import { serverCopy } from './content/en.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AuthService } from './auth.ts';
+import type { AuthService } from './auth/auth.ts';
 import type { Account } from '../../src/domain/workspace.ts';
 import { ServiceError } from './errors.ts';
 import {
@@ -15,7 +15,11 @@ import { AttemptLimiter } from './http/attempt-limiter.ts';
 import { readCredentials, sessionCookieHeader, type Credentials } from './http/credentials.ts';
 import { sendImageFile } from './http/image-file.ts';
 import { body, send } from './http/response.ts';
-import { parseCommand, type WorkspaceRepository, type WorkspaceService } from './workspace.ts';
+import {
+    parseCommand,
+    type WorkspaceRepository,
+    type WorkspaceService,
+} from './workspace/workspace.ts';
 
 type ServerOptions = {
     auth: AuthService;

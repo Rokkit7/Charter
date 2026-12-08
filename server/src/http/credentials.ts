@@ -15,13 +15,20 @@ export type Credentials = {
 export function readCredentials(request: IncomingMessage): Credentials {
     const bearer = request.headers.authorization?.match(BEARER_PATTERN)?.[1];
     const sessionCookie = readSessionCookie(request);
-    return { bearer, sessionCookie, token: bearer ?? sessionCookie };
+
+    return {
+        bearer,
+        sessionCookie,
+        token: bearer ?? sessionCookie,
+    };
 }
 
 /** Builds the Set-Cookie value; a zero lifetime clears the cookie. */
 export function sessionCookieHeader(token: string, maxAgeSeconds: number, secure: boolean) {
     const attributes = ['Path=/api', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+
     if (secure) attributes.push('Secure');
+
     return `${SESSION_COOKIE}=${token}; ${attributes.join('; ')}`;
 }
 

@@ -1,9 +1,9 @@
 import { cliCopy } from './content/en.ts';
 import { config } from './config.ts';
-import { openDatabase } from './database.ts';
-import { AuthService } from './auth.ts';
-import { WorkspaceService } from './workspace.ts';
-import { SqliteWorkspaceRepository } from './sqlite-workspace.ts';
+import { openDatabase } from './persistence/database.ts';
+import { AuthService } from './auth/auth.ts';
+import { WorkspaceService } from './workspace/workspace.ts';
+import { SqliteWorkspaceRepository } from './workspace/sqlite-workspace.ts';
 import { createApi } from './http.ts';
 
 const settings = config();

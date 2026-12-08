@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScreenTransition } from '@/components/screen-transition';
-import { SaveFeedback } from '@/components/controls';
+import { ScreenTransition } from '@/components/layout/screen-transition';
+import { SaveFeedback } from '@/components/labeling/controls';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './labeling-screen.styles';
 import { useLabelingScreen } from './use-labeling-screen';

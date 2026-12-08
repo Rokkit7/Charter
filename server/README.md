@@ -103,5 +103,5 @@ label per account and image; accounts label the same image independently.
 
 ## Code
 
-`server/src/`: `http.ts` (routes, auth, images), `workspace.ts` (rules), `sqlite-workspace.ts` (storage),
-`auth.ts`, `importer.ts`, `cli.ts`. Schema: `server/migrations/`.
+`server/src/`: `main.ts` and `cli.ts` (entry points), `http.ts` + `http/` (routes), `auth/` (accounts and
+sessions), `workspace/` (rules and SQLite storage), `import/` (dataset importers). Schema: `server/migrations/`.

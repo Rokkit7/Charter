@@ -5,12 +5,12 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { backup } from 'node:sqlite';
-import { openDatabase } from '../src/database.ts';
-import { AuthService } from '../src/auth.ts';
-import { importChartPf } from '../src/chartpf.ts';
-import { importDataset } from '../src/importer.ts';
-import { WorkspaceService } from '../src/workspace.ts';
-import { SqliteWorkspaceRepository } from '../src/sqlite-workspace.ts';
+import { openDatabase } from '../src/persistence/database.ts';
+import { AuthService } from '../src/auth/auth.ts';
+import { importChartPf } from '../src/import/chartpf.ts';
+import { importDataset } from '../src/import/importer.ts';
+import { WorkspaceService } from '../src/workspace/workspace.ts';
+import { SqliteWorkspaceRepository } from '../src/workspace/sqlite-workspace.ts';
 import { createApi } from '../src/http.ts';
 
 test('authenticated per-account labeling, durable retries, conflict checks, private files and exports', async () => {

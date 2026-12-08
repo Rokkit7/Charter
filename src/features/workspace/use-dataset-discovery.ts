@@ -4,7 +4,7 @@ import { isUnauthorized, WorkspaceError } from '@/application/workspace-gateway'
 import { appConfig } from '@/config/app';
 import { copy } from '@/content/en';
 import { useForegroundPolling } from '@/hooks/use-foreground-polling';
-import { HttpWorkspace } from '@/infrastructure/http-workspace';
+import { HttpWorkspace } from '@/infrastructure/workspace/http-workspace';
 
 type DiscoveryOptions = {
     /** Poll only while a signed-in account still waits for its dataset. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { rememberedEmail } from '@/infrastructure/remembered-login';
+import { rememberedEmail } from '@/infrastructure/session/remembered-login';
 export function useLoginEmail(origin: string) {
     const [email, setEmail] = useState('');
     const edited = useRef(false);

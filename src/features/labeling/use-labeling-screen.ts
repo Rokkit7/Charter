@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { routes } from '@/config/app';
-import type { ImageCardHandle, CardAction } from '@/components/image-card';
+import type { ImageCardHandle, CardAction } from '@/components/image-card/image-card';
 import type { Taxonomy } from '@/domain/taxonomy';
 import { useLabeling } from '@/providers/labeling-provider';
 import type { DisplayImage } from '@/application/display-image';

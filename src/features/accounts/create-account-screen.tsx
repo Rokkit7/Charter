@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { PageShell } from '@/components/page-shell';
-import { FormField } from '@/components/form-field';
-import { Button } from '@/components/controls';
-import { LoadingState } from '@/components/loading-state';
+import { PageShell } from '@/components/layout/page-shell';
+import { FormField } from '@/components/forms/form-field';
+import { Button } from '@/components/labeling/controls';
+import { LoadingState } from '@/components/feedback/loading-state';
 import { routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';

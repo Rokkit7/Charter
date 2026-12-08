@@ -16,13 +16,9 @@ export interface WorkspaceGateway {
     readonly kind: 'local' | 'server';
 
     load(): Promise<WorkspaceData>;
-
     execute(command: WorkspaceCommand): Promise<WorkspaceData>;
-
     manifest(team?: boolean): Promise<string>;
-
     logout(): Promise<void>;
-
     dispose(): void;
 }
 

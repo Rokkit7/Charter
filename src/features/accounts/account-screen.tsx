@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
-import { PageShell } from '@/components/page-shell';
-import { Button } from '@/components/controls';
+import { PageShell } from '@/components/layout/page-shell';
+import { Button } from '@/components/labeling/controls';
 import { copy } from '@/content/en';
 import { routes } from '@/config/app';
 import { useLabeling } from '@/providers/labeling-provider';

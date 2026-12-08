@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
-import { Button } from '@/components/controls';
-import { LoadingState } from '@/components/loading-state';
+import { Button } from '@/components/labeling/controls';
+import { LoadingState } from '@/components/feedback/loading-state';
 import { routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';

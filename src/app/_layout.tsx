@@ -1,4 +1,4 @@
-import { LoadingState } from '@/components/loading-state';
+import { LoadingState } from '@/components/feedback/loading-state';
 import { copy } from '@/content/en';
 import {
     DarkTheme,

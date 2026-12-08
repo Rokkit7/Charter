@@ -6,10 +6,10 @@ import { randomBytes } from 'node:crypto';
 import { backup } from 'node:sqlite';
 import { resolve } from 'node:path';
 import { config } from './config.ts';
-import { openDatabase } from './database.ts';
-import { AuthService } from './auth.ts';
-import { importChartPf } from './chartpf.ts';
-import { importDataset } from './importer.ts';
+import { openDatabase } from './persistence/database.ts';
+import { AuthService } from './auth/auth.ts';
+import { importChartPf } from './import/chartpf.ts';
+import { importDataset } from './import/importer.ts';
 
 const settings = config();
 const db = openDatabase(settings.database);

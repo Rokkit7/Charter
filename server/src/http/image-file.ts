@@ -4,7 +4,7 @@ import type { ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { serverCopy } from '../content/en.ts';
 import { ServiceError } from '../errors.ts';
-import type { StoredImage } from '../workspace.ts';
+import type { StoredImage } from '../workspace/workspace.ts';
 
 const STORAGE_NAME_PATTERN = /^[a-f0-9]{64}\.(png|jpe?g|webp|gif|avif)$/;
 

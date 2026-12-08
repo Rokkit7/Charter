@@ -1,5 +1,5 @@
-import { ImageViewer } from '@/components/image-viewer';
-import { PitfallSheet } from '@/components/pitfall-sheet';
+import { ImageViewer } from '@/components/image-viewer/image-viewer';
+import { PitfallSheet } from '@/components/pitfalls/pitfall-sheet';
 import type { LabelingScreenModel } from './use-labeling-screen';
 export function LabelingOverlays({ model }: { model: LabelingScreenModel }) {
     return (

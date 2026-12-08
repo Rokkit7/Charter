@@ -1,5 +1,5 @@
 import { Text } from 'react-native';
-import { FormField } from '@/components/form-field';
+import { FormField } from '@/components/forms/form-field';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './sign-in-screen.styles';

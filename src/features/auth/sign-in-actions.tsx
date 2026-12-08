@@ -1,7 +1,7 @@
 import { View, Text } from 'react-native';
-import { Button } from '@/components/controls';
-import { LoadingState } from '@/components/loading-state';
-import { submitCredentials } from '@/components/credential-form';
+import { Button } from '@/components/labeling/controls';
+import { LoadingState } from '@/components/feedback/loading-state';
+import { submitCredentials } from '@/components/forms/credential-form';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './sign-in-screen.styles';
