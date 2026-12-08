@@ -1,11 +1,39 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, useWindowDimensions } from 'react-native';
+import {
+    Animated,
+    Easing,
+    PanResponder,
+    useWindowDimensions,
+    type GestureResponderEvent,
+} from 'react-native';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { swipeChoice, type SwipeChoice, swipeRearmed } from '@/lib/gestures/swipe';
 import type { ImageCardProps, CardAction } from './image-card.types';
 const play = (animation: Animated.CompositeAnimation) =>
     new Promise<boolean>((resolve) => animation.start(({ finished }) => resolve(finished)));
+
+const DRAG_START_DISTANCE = 8;
+const TAP_MAX_DURATION_MS = 260;
+const DOUBLE_TAP_WINDOW_MS = 300;
+const MAX_PULL_DOWN = 55;
+
+type Gesture = { dx: number; dy: number };
+
+const isDrag = ({ dx, dy }: Gesture) =>
+    Math.abs(dx) > DRAG_START_DISTANCE || Math.abs(dy) > DRAG_START_DISTANCE;
+
+const isTap = ({ dx, dy }: Gesture, pressedAt: number, releasedAt: number) =>
+    Math.abs(dx) < DRAG_START_DISTANCE &&
+    Math.abs(dy) < DRAG_START_DISTANCE &&
+    releasedAt - pressedAt < TAP_MAX_DURATION_MS;
+
+/** Where the card flies to when a decision is made. */
+const exitTarget = (action: CardAction, width: number, height: number) =>
+    action === 'quality'
+        ? { x: 0, y: -height * 1.2 }
+        : { x: (action === 'chart' ? 1 : -1) * width * 1.5, y: -MAX_PULL_DOWN };
+
 export function useCardInteraction({
     ref,
     active,
@@ -30,6 +58,7 @@ export function useCardInteraction({
     const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
+
     useEffect(() => {
         if (!active) return;
         const animation = Animated.timing(entrance, {
@@ -41,6 +70,7 @@ export function useCardInteraction({
         animation.start();
         return () => animation.stop();
     }, [active, entrance, reduced]);
+
     const reset = useCallback(
         () =>
             play(
@@ -53,6 +83,46 @@ export function useCardInteraction({
             ),
         [position],
     );
+
+    /** The spark burst and the bouncing quality badge shown for a "High Quality" decision. */
+    const celebrateQuality = useCallback(async () => {
+        sparks.setValue(0);
+        Animated.timing(sparks, {
+            toValue: 1,
+            duration: reduced ? 0 : 700,
+            useNativeDriver: true,
+        }).start();
+        quality.setValue(0);
+        if (reduced) {
+            quality.setValue(1);
+            return;
+        }
+        await play(
+            Animated.sequence([
+                Animated.spring(quality, {
+                    toValue: 1,
+                    useNativeDriver: true,
+                    friction: 6,
+                    tension: 130,
+                }),
+                Animated.delay(240),
+            ]),
+        );
+    }, [quality, sparks, reduced]);
+
+    const flyOff = useCallback(
+        (action: CardAction) =>
+            play(
+                Animated.timing(position, {
+                    toValue: exitTarget(action, width, height),
+                    duration: reduced ? 0 : 310,
+                    easing: Easing.in(Easing.cubic),
+                    useNativeDriver: true,
+                }),
+            ),
+        [position, reduced, width, height],
+    );
+
     const perform = useCallback(
         async (action: CardAction) => {
             if (disabled || !loaded || failed || lock.current) return;
@@ -62,42 +132,11 @@ export function useCardInteraction({
             try {
                 if (action === 'quality') {
                     onQuality();
-                    sparks.setValue(0);
-                    Animated.timing(sparks, {
-                        toValue: 1,
-                        duration: reduced ? 0 : 700,
-                        useNativeDriver: true,
-                    }).start();
-                    quality.setValue(0);
-                    if (reduced) quality.setValue(1);
-                    else
-                        await play(
-                            Animated.sequence([
-                                Animated.spring(quality, {
-                                    toValue: 1,
-                                    useNativeDriver: true,
-                                    friction: 6,
-                                    tension: 130,
-                                }),
-                                Animated.delay(reduced ? 0 : 240),
-                            ]),
-                        );
+                    await celebrateQuality();
                 }
-                const target =
-                    action === 'quality'
-                        ? { x: 0, y: -height * 1.2 }
-                        : { x: (action === 'chart' ? 1 : -1) * width * 1.5, y: -55 };
-                const finished = await play(
-                    Animated.timing(position, {
-                        toValue: target,
-                        duration: reduced ? 0 : 310,
-                        easing: Easing.in(Easing.cubic),
-                        useNativeDriver: true,
-                    }),
-                );
-                if (!finished) return;
-                const saved = await onDecision(action);
-                if (!saved) {
+                if (!(await flyOff(action))) return;
+                // A decision that could not be saved brings the card back.
+                if (!(await onDecision(action))) {
                     quality.setValue(0);
                     await reset();
                 }
@@ -113,88 +152,95 @@ export function useCardInteraction({
             onAnimating,
             onDecision,
             onQuality,
+            celebrateQuality,
+            flyOff,
             quality,
-            sparks,
-            reduced,
-            position,
-            width,
-            height,
             reset,
         ],
     );
     useImperativeHandle(ref, () => ({ perform }), [perform]);
+
+    const showTapRipple = useCallback(
+        (x: number, y: number) => {
+            setTapPoint({ x, y });
+            ripple.stopAnimation();
+            ripple.setValue(0);
+            Animated.timing(ripple, {
+                toValue: 1,
+                duration: reduced ? 0 : 650,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }).start();
+        },
+        [ripple, reduced],
+    );
+
     // PanResponder registers these handlers; none of them run during render.
     /* eslint-disable react-hooks/refs, react-hooks/purity */
-    const pan = useMemo(
-        () =>
-            PanResponder.create({
-                onStartShouldSetPanResponder: () => loaded && !failed && !disabled && !lock.current,
-                onMoveShouldSetPanResponder: (_, g) =>
-                    loaded &&
-                    !failed &&
-                    !disabled &&
-                    !lock.current &&
-                    (Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8),
-                onPanResponderGrant: () => {
-                    position.stopAnimation();
-                    started.current = Date.now();
-                    threshold.current = null;
-                },
-                onPanResponderMove: (_, g) => {
-                    if (lock.current) return;
-                    position.setValue({ x: g.dx, y: Math.min(g.dy, 55) });
-                    const choice = swipeChoice(g.dx, g.dy);
-                    if (choice && choice !== threshold.current) {
-                        threshold.current = choice;
-                        void Haptics.selectionAsync().catch(() => {});
-                    } else if (swipeRearmed(g.dx, g.dy)) threshold.current = null;
-                },
-                onPanResponderRelease: (event, g) => {
-                    if (disabled || lock.current) return;
-                    const now = Date.now();
-                    const choice = swipeChoice(g.dx, g.dy);
-                    threshold.current = null;
-                    if (choice === 'pitfalls') {
-                        lastTap.current = 0;
-                        void reset();
-                        onPitfalls();
-                    } else if (choice) {
-                        void perform(choice);
-                    } else {
-                        void reset();
-                        if (
-                            Math.abs(g.dx) < 8 &&
-                            Math.abs(g.dy) < 8 &&
-                            now - started.current < 260
-                        ) {
-                            setTapPoint({
-                                x: event.nativeEvent.locationX,
-                                y: event.nativeEvent.locationY,
-                            });
-                            ripple.stopAnimation();
-                            ripple.setValue(0);
-                            Animated.timing(ripple, {
-                                toValue: 1,
-                                duration: reduced ? 0 : 650,
-                                easing: Easing.out(Easing.cubic),
-                                useNativeDriver: true,
-                            }).start();
-                            if (now - lastTap.current < 300) {
-                                lastTap.current = 0;
-                                void perform('quality');
-                            } else lastTap.current = now;
-                        } else lastTap.current = 0;
-                    }
-                },
-                onPanResponderTerminationRequest: () => !lock.current,
-                onPanResponderTerminate: () => {
+    const pan = useMemo(() => {
+        const canInteract = () => loaded && !failed && !disabled && !lock.current;
+
+        /** Gives a haptic tick each time the drag crosses a decision threshold. */
+        const signalThreshold = (gesture: Gesture) => {
+            const choice = swipeChoice(gesture.dx, gesture.dy);
+            if (choice && choice !== threshold.current) {
+                threshold.current = choice;
+                void Haptics.selectionAsync().catch(() => {});
+            } else if (swipeRearmed(gesture.dx, gesture.dy)) threshold.current = null;
+        };
+
+        /** A second quick tap counts as "High Quality". */
+        const registerTap = (releasedAt: number) => {
+            if (releasedAt - lastTap.current < DOUBLE_TAP_WINDOW_MS) {
+                lastTap.current = 0;
+                void perform('quality');
+            } else lastTap.current = releasedAt;
+        };
+
+        const release = (event: GestureResponderEvent, gesture: Gesture) => {
+            if (disabled || lock.current) return;
+            const releasedAt = Date.now();
+            const choice = swipeChoice(gesture.dx, gesture.dy);
+            threshold.current = null;
+            if (choice === 'pitfalls') {
+                lastTap.current = 0;
+                void reset();
+                onPitfalls();
+            } else if (choice) {
+                void perform(choice);
+            } else {
+                void reset();
+                if (!isTap(gesture, started.current, releasedAt)) {
                     lastTap.current = 0;
-                    threshold.current = null;
-                    if (!lock.current) void reset();
-                },
-            }),
-        [loaded, failed, disabled, position, reset, onPitfalls, perform, ripple, reduced],
-    );
+                    return;
+                }
+                showTapRipple(event.nativeEvent.locationX, event.nativeEvent.locationY);
+                registerTap(releasedAt);
+            }
+        };
+
+        return PanResponder.create({
+            onStartShouldSetPanResponder: canInteract,
+            onMoveShouldSetPanResponder: (_, gesture) => canInteract() && isDrag(gesture),
+            onPanResponderGrant: () => {
+                position.stopAnimation();
+                started.current = Date.now();
+                threshold.current = null;
+            },
+            onPanResponderMove: (_, gesture) => {
+                if (lock.current) return;
+                position.setValue({ x: gesture.dx, y: Math.min(gesture.dy, MAX_PULL_DOWN) });
+                signalThreshold(gesture);
+            },
+            onPanResponderRelease: release,
+            onPanResponderTerminationRequest: () => !lock.current,
+            onPanResponderTerminate: () => {
+                lastTap.current = 0;
+                threshold.current = null;
+                if (!lock.current) void reset();
+            },
+        });
+    }, [loaded, failed, disabled, position, reset, onPitfalls, perform, showTapRipple]);
     /* eslint-enable react-hooks/refs, react-hooks/purity */
 
     return {
