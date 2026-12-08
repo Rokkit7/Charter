@@ -15,6 +15,7 @@ export class AttemptLimiter {
 
     /** Counts an attempt for the key, or refuses it when the window's allowance is used up. */
     register(key: string, message: string) {
+        this.pruneExpired();
         const active = this.activeAttempt(key);
         if (active && active.count >= securityPolicy.requests.attempts) throw rateLimited(message);
         this.attempts.set(key, {
