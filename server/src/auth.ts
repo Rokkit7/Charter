@@ -10,7 +10,7 @@ import type { Account } from '../../src/domain/workspace.ts';
 import type { ManagedAccount, NewAccount } from '../../src/domain/accounts.ts';
 import { requireValue, ServiceError } from './errors.ts';
 
-export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 type AccountRow = Account & { active: number; password_hash: string };
 
 export class AuthService {

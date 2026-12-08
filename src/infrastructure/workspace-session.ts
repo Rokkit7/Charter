@@ -17,8 +17,7 @@ export async function restoreWorkspace() {
     return { gateway, url };
 }
 
-export const rememberServer = (url: string) =>
-    AsyncStorage.setItem(CONNECTION, JSON.stringify({ url }));
+const rememberServer = (url: string) => AsyncStorage.setItem(CONNECTION, JSON.stringify({ url }));
 export const rememberLocal = (url?: string) =>
     AsyncStorage.setItem(CONNECTION, JSON.stringify({ local: true, url }));
 

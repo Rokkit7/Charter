@@ -1,7 +1,7 @@
 export type ViewerTransform = { scale: number; x: number; y: number; rotation: number };
 export type ViewerPoint = { id: number; x: number; y: number };
-export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 5;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export function rubberBand(value: number, min: number, max: number, span: number) {
