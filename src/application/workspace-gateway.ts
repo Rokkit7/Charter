@@ -34,3 +34,9 @@ export class WorkspaceError extends Error {
         this.code = code;
     }
 }
+
+/** Failures that are not workspace errors come from local storage. */
+export const errorCodeOf = (cause: unknown) =>
+    cause instanceof WorkspaceError ? cause.code : 'storage';
+
+export const isUnauthorized = (cause: unknown) => errorCodeOf(cause) === 'unauthorized';

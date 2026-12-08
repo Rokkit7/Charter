@@ -3,8 +3,8 @@ import { copy } from '@/content/en';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import type { WorkspaceData, WorkspaceGateway } from '@/application/workspace-gateway';
-import { WorkspaceError } from '@/application/workspace-gateway';
-import { taxonomies, type Taxonomy, type TaxonomyId } from '@/data/taxonomies';
+import { errorCodeOf, isUnauthorized, WorkspaceError } from '@/application/workspace-gateway';
+import { taxonomies, type TaxonomyId } from '@/data/taxonomies';
 import type { WorkspaceCommand } from '@/domain/workspace';
 import type { NewAccount } from '@/domain/accounts';
 import { HttpWorkspace } from '@/infrastructure/http-workspace';
@@ -15,10 +15,19 @@ import {
     openDemoWorkspace,
 } from '@/infrastructure/workspace-session';
 import { appConfig } from '@/config/app';
-import type { Decision, Label } from '@/domain/labeling';
+import type { Label } from '@/domain/labeling';
 import { initialState, openImages, orderReviewQueue } from '@/domain/labeling';
 import { useToast } from '@/providers/toast-provider';
+import {
+    buildDecision,
+    isValidPitfallSelection,
+    newOperationId,
+    type PitfallSelection,
+} from './decision-input';
 import { applyCommand, applyPending, staleStateCodes, type SaveTask } from './pending-commands';
+
+type Access = 'checking' | 'signed-out' | 'demo' | 'authenticated';
+type OpenedWorkspace = { gateway: WorkspaceGateway; data: WorkspaceData };
 
 const empty: WorkspaceData = {
     state: initialState,
@@ -28,15 +37,20 @@ const empty: WorkspaceData = {
     account: null,
     dataset: null,
 };
-const operationId = () =>
-    `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+
+const accessFor = (gateway: WorkspaceGateway): Access =>
+    gateway.kind === 'local' ? 'demo' : 'authenticated';
+
+/** Identifies whose data is on screen; a change means cached images and progress must go. */
+const identityOf = (snapshot: WorkspaceData) =>
+    `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
+
+const accountIdOf = (identity: string) => identity.split(':')[0];
 
 export function useLabelingStore() {
     const [data, setData] = useState<WorkspaceData>(empty);
     const [ready, setReady] = useState(false);
-    const [access, setAccess] = useState<'checking' | 'signed-out' | 'demo' | 'authenticated'>(
-        'checking',
-    );
+    const [access, setAccess] = useState<Access>('checking');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [errorCode, setErrorCode] = useState('');
@@ -48,93 +62,146 @@ export function useLabelingStore() {
     const [deferred, setDeferred] = useState<string[]>([]);
     const [focusId, setFocusId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    const [checkingDataset, setCheckingDataset] = useState(false);
+    const [datasetCheckError, setDatasetCheckError] = useState(false);
     const gateway = useRef<WorkspaceGateway | null>(null);
     const identity = useRef('');
     const lock = useRef(false);
     const confirmed = useRef<WorkspaceData>(empty);
     const saveQueue = useRef<SaveTask[]>([]);
     const saveWorker = useRef<Promise<void> | null>(null);
+    const discoveryInFlight = useRef(false);
+
+    // --- Small shared steps -------------------------------------------------------------
+
+    const isIdle = useCallback(() => !lock.current && saveQueue.current.length === 0, []);
+    const isLockedOrSaving = () => lock.current || saveWorker.current !== null;
+
     const requeue = useCallback((imageId: string) => {
         setDeferred((ids) => [...ids.filter((id) => id !== imageId), imageId]);
     }, []);
+
+    const clearReviewProgress = useCallback(() => {
+        setSkipped([]);
+        setDeferred([]);
+        setFocusId(null);
+    }, []);
+
     const dropQueuedSaves = useCallback(() => {
         for (const task of saveQueue.current) task.resolve(false);
         saveQueue.current = [];
     }, []);
+
+    const rememberEndpoint = useCallback((active: WorkspaceGateway) => {
+        setMode(active.kind);
+        if (active instanceof HttpWorkspace) setUrl(active.url);
+    }, []);
+
+    /** Runs one exclusive workspace operation: blocks the UI and reports a failure as `false`. */
+    const runExclusive = useCallback(
+        async (task: () => Promise<boolean>, onError: (cause: unknown) => boolean) => {
+            lock.current = true;
+            setBusy(true);
+            setError(null);
+            try {
+                return await task();
+            } catch (cause) {
+                return onError(cause);
+            } finally {
+                lock.current = false;
+                setBusy(false);
+            }
+        },
+        [],
+    );
+
+    // --- Confirmed state and failures ---------------------------------------------------
+
     const accept = useCallback(
         async (snapshot: WorkspaceData) => {
-            const nextIdentity = `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
+            const nextIdentity = identityOf(snapshot);
             if (identity.current !== nextIdentity) {
                 await Image.clearMemoryCache();
                 identity.current = nextIdentity;
                 dropQueuedSaves();
-                setSkipped([]);
-                setDeferred([]);
-                setFocusId(null);
+                clearReviewProgress();
             }
             confirmed.current = snapshot;
             setData(applyPending(snapshot, saveQueue.current));
         },
-        [dropQueuedSaves],
+        [dropQueuedSaves, clearReviewProgress],
     );
+
+    const signOutAfterUnauthorized = useCallback(() => {
+        setData(empty);
+        dropQueuedSaves();
+        setAuthRequired(true);
+        setAccess('signed-out');
+        setReady(false);
+        void Image.clearMemoryCache().catch(() => {});
+    }, [dropQueuedSaves]);
+
     const failure = useCallback(
         (cause: unknown) => {
-            const code = cause instanceof WorkspaceError ? cause.code : 'storage';
-            setErrorCode(code);
+            setErrorCode(errorCodeOf(cause));
             setError(
                 cause instanceof WorkspaceError ? cause.message : copy.couldNotSaveOnThisDevice,
             );
-            if (code === 'unauthorized') {
-                setData(empty);
-                dropQueuedSaves();
-                setAuthRequired(true);
-                setAccess('signed-out');
-                setReady(false);
-                void Image.clearMemoryCache().catch(() => {});
-            }
+            if (isUnauthorized(cause)) signOutAfterUnauthorized();
         },
-        [dropQueuedSaves],
+        [signOutAfterUnauthorized],
     );
-    const load = useCallback(async () => {
-        if (lock.current) return;
-        lock.current = true;
-        setBusy(true);
-        setError(null);
-        try {
-            let active = gateway.current;
-            if (!active) {
-                const restored = await restoreWorkspace();
-                active = restored.gateway;
-                setUrl(restored.url);
-            }
-            if (!active) {
-                setAccess('signed-out');
-                return;
-            }
-            gateway.current = active;
-            setMode(active.kind);
-            if (active instanceof HttpWorkspace) setUrl(active.url);
-            await accept(await active.load());
-            setReady(true);
-            setAccess(active.kind === 'local' ? 'demo' : 'authenticated');
-            setAuthRequired(false);
-            setSaving(false);
-            setErrorCode('');
-            return true;
-        } catch (cause) {
-            const code = cause instanceof WorkspaceError ? cause.code : 'storage';
-            setErrorCode(code);
-            setAuthRequired(code === 'unauthorized');
-            setAccess((current) =>
-                current === 'checking' || code === 'unauthorized' ? 'signed-out' : current,
-            );
-            setError(cause instanceof Error ? cause.message : copy.couldNotOpenYourWorkspaceRetry);
+
+    const failed = useCallback(
+        (cause: unknown) => {
+            failure(cause);
             return false;
-        } finally {
-            lock.current = false;
-            setBusy(false);
+        },
+        [failure],
+    );
+
+    // --- Loading and restoring the workspace --------------------------------------------
+
+    const resolveGateway = useCallback(async () => {
+        if (gateway.current) return gateway.current;
+        const restored = await restoreWorkspace();
+        setUrl(restored.url);
+        return restored.gateway;
+    }, []);
+
+    const loadFailed = useCallback((cause: unknown) => {
+        const code = errorCodeOf(cause);
+        setErrorCode(code);
+        setAuthRequired(code === 'unauthorized');
+        setAccess((current) =>
+            current === 'checking' || code === 'unauthorized' ? 'signed-out' : current,
+        );
+        setError(cause instanceof Error ? cause.message : copy.couldNotOpenYourWorkspaceRetry);
+        return false;
+    }, []);
+
+    const loadWorkspace = useCallback(async () => {
+        const active = await resolveGateway();
+        if (!active) {
+            setAccess('signed-out');
+            return false;
         }
-    }, [accept]);
+        gateway.current = active;
+        rememberEndpoint(active);
+        await accept(await active.load());
+        setReady(true);
+        setAccess(accessFor(active));
+        setAuthRequired(false);
+        setSaving(false);
+        setErrorCode('');
+        return true;
+    }, [accept, resolveGateway, rememberEndpoint]);
+
+    const load = useCallback(async () => {
+        if (lock.current) return false;
+        return runExclusive(loadWorkspace, loadFailed);
+    }, [runExclusive, loadWorkspace, loadFailed]);
+
     useEffect(() => {
         const timer = setTimeout(() => {
             void load();
@@ -144,36 +211,36 @@ export function useLabelingStore() {
             gateway.current?.dispose();
         };
     }, [load]);
-    const [checkingDataset, setCheckingDataset] = useState(false);
-    const [datasetCheckError, setDatasetCheckError] = useState(false);
-    const discoveryInFlight = useRef(false);
-    const refreshDataset = useCallback(async () => {
-        const active = gateway.current;
-        if (
-            !(active instanceof HttpWorkspace) ||
-            lock.current ||
-            saveQueue.current.length > 0 ||
-            discoveryInFlight.current
-        )
-            return true;
-        const expectedAccount = identity.current.split(':')[0];
-        discoveryInFlight.current = true;
-        setCheckingDataset(true);
-        try {
+
+    // --- Dataset discovery --------------------------------------------------------------
+
+    const checkForDataset = useCallback(
+        async (active: HttpWorkspace) => {
+            const expectedAccount = accountIdOf(identity.current);
             const snapshot = await active.load();
             if (active !== gateway.current) return true;
             if (snapshot.account?.id !== expectedAccount) {
                 failure(new WorkspaceError('unauthorized', copy.sessionAccountChanged));
                 return false;
             }
-            if (!lock.current && saveQueue.current.length === 0 && snapshot.dataset)
-                await accept(snapshot);
+            if (isIdle() && snapshot.dataset) await accept(snapshot);
             setDatasetCheckError(false);
             return true;
+        },
+        [accept, failure, isIdle],
+    );
+
+    const refreshDataset = useCallback(async () => {
+        const active = gateway.current;
+        if (!(active instanceof HttpWorkspace) || !isIdle() || discoveryInFlight.current)
+            return true;
+        discoveryInFlight.current = true;
+        setCheckingDataset(true);
+        try {
+            return await checkForDataset(active);
         } catch (cause) {
             if (active === gateway.current) {
-                if (cause instanceof WorkspaceError && cause.code === 'unauthorized')
-                    failure(cause);
+                if (isUnauthorized(cause)) failure(cause);
                 else setDatasetCheckError(true);
             }
             return false;
@@ -181,66 +248,81 @@ export function useLabelingStore() {
             discoveryInFlight.current = false;
             setCheckingDataset(false);
         }
-    }, [accept, failure]);
+    }, [checkForDataset, failure, isIdle]);
+
     useForegroundPolling(
         access === 'authenticated' && !data.dataset,
         refreshDataset,
         appConfig.datasetPollIntervalMs,
         appConfig.datasetPollMaxIntervalMs,
     );
+
+    // --- Save queue ---------------------------------------------------------------------
+
+    const announceSaved = useCallback(
+        (task: SaveTask) => {
+            if (task.message) show(task.message);
+            if (!task.focus) return;
+            setFocusId(task.focus);
+            setSkipped((ids) => ids.filter((id) => id !== task.focus));
+        },
+        [show],
+    );
+
+    const saveTask = useCallback(
+        async (active: WorkspaceGateway, task: SaveTask) => {
+            // The revision is fixed on the first attempt, so retries repeat the same command.
+            task.assigned ??= { ...task.command, expected_revision: confirmed.current.revision };
+            const snapshot = await active.execute(task.assigned);
+            saveQueue.current.shift();
+            await accept(snapshot);
+            announceSaved(task);
+            task.resolve(true);
+            setErrorCode('');
+        },
+        [accept, announceSaved],
+    );
+
+    const rejectTask = useCallback(
+        (task: SaveTask, cause: unknown) => {
+            if (staleStateCodes.includes(errorCodeOf(cause))) task.assigned = undefined;
+            task.resolve(false);
+            failure(cause);
+        },
+        [failure],
+    );
+
+    const drainSaveQueue = useCallback(async () => {
+        while (saveQueue.current.length > 0) {
+            const active = gateway.current;
+            if (!active) return;
+            const task = saveQueue.current[0];
+            try {
+                await saveTask(active, task);
+            } catch (cause) {
+                rejectTask(task, cause);
+                return;
+            }
+        }
+    }, [saveTask, rejectTask]);
+
     const flushSaveQueue = useCallback(() => {
         if (saveWorker.current) return saveWorker.current;
         if (!saveQueue.current.length) return Promise.resolve();
         setSaving(true);
-        const work = async () => {
-            while (saveQueue.current.length > 0) {
-                const task = saveQueue.current[0];
-                const active = gateway.current;
-                if (!active) break;
-                if (!task.assigned) {
-                    task.assigned = {
-                        ...task.command,
-                        expected_revision: confirmed.current.revision,
-                    };
-                }
-                try {
-                    const snapshot = await active.execute(task.assigned);
-                    saveQueue.current.shift();
-                    await accept(snapshot);
-                    if (task.message) show(task.message);
-                    if (task.focus) {
-                        setFocusId(task.focus);
-                        setSkipped((ids) => ids.filter((id) => id !== task.focus));
-                    }
-                    task.resolve(true);
-                    setErrorCode('');
-                } catch (cause) {
-                    if (cause instanceof WorkspaceError && staleStateCodes.includes(cause.code))
-                        task.assigned = undefined;
-                    task.resolve(false);
-                    failure(cause);
-                    return;
-                }
-            }
-        };
-        const promise = work().finally(() => {
-            if (saveWorker.current === promise) saveWorker.current = null;
+        const worker = drainSaveQueue().finally(() => {
+            if (saveWorker.current === worker) saveWorker.current = null;
             setSaving(saveWorker.current !== null);
         });
-        saveWorker.current = promise;
-        return promise;
-    }, [accept, failure, show]);
+        saveWorker.current = worker;
+        return worker;
+    }, [drainSaveQueue]);
+
     const enqueue = useCallback(
         (command: WorkspaceCommand, message: string | null, focus?: string, optimistic = false) => {
             if (!gateway.current || error) return Promise.resolve(false);
             const saved = new Promise<boolean>((resolve) => {
-                saveQueue.current.push({
-                    command,
-                    message,
-                    focus,
-                    optimistic,
-                    resolve,
-                });
+                saveQueue.current.push({ command, message, focus, optimistic, resolve });
             });
             if (optimistic) setData((snapshot) => applyCommand(snapshot, command));
             void flushSaveQueue();
@@ -248,59 +330,55 @@ export function useLabelingStore() {
         },
         [error, flushSaveQueue],
     );
+
+    // --- What the screen is showing -----------------------------------------------------
+
     const { state, images } = data;
     const orderedQueue = orderReviewQueue(openImages(images, state, skipped), deferred, focusId);
     const current = orderedQueue[0];
     const taxonomy = data.taxonomies.find((t) => t.id === state.activeTaxonomy)!;
     const blocked = busy || saving || !!error || !ready || authRequired;
     const interactionBlocked = busy || !!error || !ready || authRequired;
-    const decide = async (
-        label: Label,
-        quality = false,
-        pitfalls?: { taxonomy: Taxonomy; ids: string[] },
-    ) => {
-        if (interactionBlocked || !current || (pitfalls && !pitfalls.ids.length)) return false;
-        if (
-            pitfalls &&
-            pitfalls.ids.some((id) => !pitfalls.taxonomy.entries.some((p) => p.id === id))
-        )
-            return false;
-        const id = operationId();
-        const decision: Decision = {
-            image_id: current.id,
-            label,
-            high_quality: quality,
-            taxonomy_id: pitfalls?.taxonomy.id ?? null,
-            taxonomy_version: pitfalls?.taxonomy.version ?? null,
-            pitfall_ids: pitfalls?.ids ?? [],
-            operation_id: id,
-            updated_at: new Date().toISOString(),
-        };
-        const task = enqueue(
-            { type: 'decision', decision, operation_id: id, expected_revision: data.revision },
+
+    // --- User actions -------------------------------------------------------------------
+
+    const decide = async (label: Label, quality = false, pitfalls?: PitfallSelection) => {
+        if (interactionBlocked || !current) return false;
+        if (pitfalls && !isValidPitfallSelection(pitfalls)) return false;
+        const operationId = newOperationId();
+        const decision = buildDecision(current.id, label, quality, operationId, pitfalls);
+        const saved = enqueue(
+            {
+                type: 'decision',
+                decision,
+                operation_id: operationId,
+                expected_revision: data.revision,
+            },
             pitfalls ? copy.pitfallsSaved(pitfalls.ids.length) : null,
             undefined,
             !pitfalls,
         );
-        if (pitfalls) return task;
+        // Pitfall choices wait for the server's confirmation; a plain label is applied at once.
+        return pitfalls ? saved : true;
+    };
+
+    const undo = async () => {
+        if (interactionBlocked || !state.decisions.length) return false;
+        void enqueue(
+            { type: 'undo', operation_id: newOperationId(), expected_revision: data.revision },
+            copy.lastDecisionUndone,
+            state.decisions.at(-1)!.image_id,
+            true,
+        );
         return true;
     };
-    const undo = async () => {
-        if (!interactionBlocked && state.decisions.length) {
-            void enqueue(
-                {
-                    type: 'undo',
-                    operation_id: operationId(),
-                    expected_revision: data.revision,
-                },
-                copy.lastDecisionUndone,
-                state.decisions.at(-1)!.image_id,
-                true,
-            );
-            return true;
-        }
-        return false;
+
+    const skip = () => {
+        if (interactionBlocked || !current) return;
+        setSkipped((ids) => [...ids, current.id]);
+        show(copy.skippedForThisSessionImageRemains);
     };
+
     const retry = async () => {
         if (!saveQueue.current.length) {
             await load();
@@ -315,91 +393,92 @@ export function useLabelingStore() {
         }
         void flushSaveQueue();
     };
+
     const changeTaxonomy = async (id: TaxonomyId) => {
-        if (!blocked && data.dataset)
-            await enqueue(
-                {
-                    type: 'taxonomy',
-                    taxonomy_id: id,
-                    operation_id: operationId(),
-                    expected_revision: data.revision,
-                },
-                copy.taxonomyPreferenceSaved,
-            );
+        if (blocked || !data.dataset) return;
+        await enqueue(
+            {
+                type: 'taxonomy',
+                taxonomy_id: id,
+                operation_id: newOperationId(),
+                expected_revision: data.revision,
+            },
+            copy.taxonomyPreferenceSaved,
+        );
     };
-    const switchWorkspace = async (
-        open: () => Promise<{ gateway: WorkspaceGateway; data: WorkspaceData }>,
-        message?: string,
-    ) => {
-        if (lock.current || saveWorker.current) return false;
-        lock.current = true;
-        setBusy(true);
-        setError(null);
-        try {
-            const next = await open();
-            dropQueuedSaves();
-            await accept(next.data);
+
+    // --- Switching between workspaces ---------------------------------------------------
+
+    const adoptWorkspace = useCallback(
+        (next: OpenedWorkspace) => {
             gateway.current?.dispose();
             gateway.current = next.gateway;
-            setMode(next.gateway.kind);
-            setAccess(next.gateway.kind === 'server' ? 'authenticated' : 'demo');
-            if (next.gateway instanceof HttpWorkspace) setUrl(next.gateway.url);
+            rememberEndpoint(next.gateway);
+            setAccess(accessFor(next.gateway));
             setReady(true);
             setAuthRequired(false);
             setSkipped([]);
             setFocusId(null);
             confirmed.current = next.data;
             setErrorCode('');
+        },
+        [rememberEndpoint],
+    );
+
+    const switchWorkspace = async (open: () => Promise<OpenedWorkspace>, message?: string) => {
+        if (isLockedOrSaving()) return false;
+        return runExclusive(async () => {
+            const next = await open();
+            dropQueuedSaves();
+            await accept(next.data);
+            adoptWorkspace(next);
             if (message) show(message);
             return true;
-        } catch (cause) {
-            failure(cause);
-            return false;
-        } finally {
-            lock.current = false;
-            setBusy(false);
-        }
+        }, failed);
     };
-    const connect = (url: string, email: string, password: string) =>
-        switchWorkspace(() => signInWorkspace(url, email, password), copy.signedInToWorkspace);
+
+    const resetToSignedOut = () => {
+        gateway.current = null;
+        identity.current = '';
+        confirmed.current = empty;
+        setData(empty);
+        setMode('local');
+        setAccess('signed-out');
+        setAuthRequired(false);
+        setReady(false);
+        setErrorCode('');
+        clearReviewProgress();
+        dropQueuedSaves();
+    };
+
+    const connect = (serverUrl: string, email: string, password: string) =>
+        switchWorkspace(
+            () => signInWorkspace(serverUrl, email, password),
+            copy.signedInToWorkspace,
+        );
+
+    const startDemo = () => switchWorkspace(() => openDemoWorkspace(url));
+
     const disconnect = async () => {
-        if (lock.current || saveWorker.current) return false;
-        lock.current = true;
-        setBusy(true);
-        setError(null);
-        try {
+        if (isLockedOrSaving()) return false;
+        return runExclusive(async () => {
             await gateway.current?.logout();
             gateway.current?.dispose();
             await rememberLocal(url);
             await Image.clearMemoryCache();
-            gateway.current = null;
-            identity.current = '';
-            setData(empty);
-            setMode('local');
-            setAccess('signed-out');
-            setAuthRequired(false);
-            setReady(false);
-            setSkipped([]);
-            setDeferred([]);
-            setFocusId(null);
-            dropQueuedSaves();
-            confirmed.current = empty;
-            setErrorCode('');
+            resetToSignedOut();
             show(copy.signedOut);
             return true;
-        } catch (cause) {
-            failure(cause);
-            return false;
-        } finally {
-            lock.current = false;
-            setBusy(false);
-        }
+        }, failed);
     };
-    const startDemo = () => switchWorkspace(() => openDemoWorkspace(url));
+
+    // --- Export and account management --------------------------------------------------
+
     const manifest = async (team = false) => {
         if (!gateway.current) throw new Error(copy.openAWorkspaceBeforeExporting);
         return gateway.current.manifest(team);
     };
+
     const accountAction = useCallback(
         async <T>(action: (server: HttpWorkspace) => Promise<T>) => {
             const server = gateway.current;
@@ -408,13 +487,13 @@ export function useLabelingStore() {
             try {
                 return await action(server);
             } catch (cause) {
-                if (cause instanceof WorkspaceError && cause.code === 'unauthorized')
-                    failure(cause);
+                if (isUnauthorized(cause)) failure(cause);
                 throw cause;
             }
         },
         [failure],
     );
+
     const accountActions = useMemo(
         () => ({
             listAccounts: () => accountAction((server) => server.listAccounts()),
@@ -426,6 +505,7 @@ export function useLabelingStore() {
         }),
         [accountAction],
     );
+
     return {
         state,
         images,
@@ -458,12 +538,7 @@ export function useLabelingStore() {
         checkingDataset,
         datasetCheckError,
         refreshDataset,
-        skip: () => {
-            if (!interactionBlocked && current) {
-                setSkipped((ids) => [...ids, current.id]);
-                show(copy.skippedForThisSessionImageRemains);
-            }
-        },
+        skip,
         requeue,
         restoreSkipped: () => setSkipped([]),
     };
