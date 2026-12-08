@@ -12,30 +12,46 @@ import type { ManagedAccount, NewAccount } from '@/domain/accounts';
 import { parseSnapshot } from '@/domain/workspace-validation';
 import { getSessionToken, setSessionToken } from '../session/session-token';
 
+const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
+const invalidServerUrl = () => new WorkspaceError('server_url', copy.enterAServerOriginSuchAs);
+
+/** Accepts a bare origin (no credentials, path, query or fragment) and returns it normalized. */
 export function serverUrl(value: string) {
-    let url: URL;
-    try {
-        url = new URL(value.trim());
-    } catch {
-        throw new WorkspaceError('server_url', copy.enterAServerOriginSuchAs);
-    }
-    if (
-        !['http:', 'https:'].includes(url.protocol) ||
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash ||
-        url.pathname !== '/'
-    )
-        throw new WorkspaceError('server_url', copy.enterAServerOriginSuchAs);
-    if (
-        process.env.NODE_ENV === 'production' &&
-        url.protocol !== 'https:' &&
-        !['localhost', '127.0.0.1'].includes(url.hostname)
-    )
+    const url = parseUrl(value);
+    if (!isPlainOrigin(url)) throw invalidServerUrl();
+    if (isInsecureRemote(url))
         throw new WorkspaceError('server_url', copy.aDeployedServerMustUseHTTPS);
     return url.origin;
 }
+
+function parseUrl(value: string) {
+    try {
+        return new URL(value.trim());
+    } catch {
+        throw invalidServerUrl();
+    }
+}
+
+const isPlainOrigin = (url: URL) =>
+    ['http:', 'https:'].includes(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash &&
+    url.pathname === '/';
+
+/** Production builds only talk to remote servers over HTTPS. */
+const isInsecureRemote = (url: URL) =>
+    process.env.NODE_ENV === 'production' &&
+    url.protocol !== 'https:' &&
+    !LOCAL_HOSTS.includes(url.hostname);
+
+const isManagedAccount = (account: ManagedAccount) =>
+    !!account &&
+    typeof account.id === 'string' &&
+    typeof account.email === 'string' &&
+    typeof account.active === 'boolean' &&
+    ['admin', 'labeler'].includes(account.role);
 
 export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
     readonly kind = 'server' as const;
@@ -87,17 +103,7 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
         const data = (await (await this.request(apiPaths.accounts)).json()) as {
             accounts: ManagedAccount[];
         };
-        if (
-            !Array.isArray(data.accounts) ||
-            data.accounts.some(
-                (a) =>
-                    !a ||
-                    typeof a.id !== 'string' ||
-                    typeof a.email !== 'string' ||
-                    typeof a.active !== 'boolean' ||
-                    !['admin', 'labeler'].includes(a.role),
-            )
-        )
+        if (!Array.isArray(data.accounts) || !data.accounts.every(isManagedAccount))
             throw new WorkspaceError('response', copy.theServerReturnedAnInvalidAccount);
         return data.accounts;
     }
@@ -138,23 +144,8 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
         this.controllers.add(controller);
         const timeout = setTimeout(() => controller.abort(), appConfig.requestTimeoutMs);
         try {
-            const response = await fetch(this.url + path, {
-                ...init,
-                signal: controller.signal,
-                credentials: 'include',
-                headers: {
-                    ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-                    ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-                    ...init.headers,
-                },
-            });
-            if (!response.ok) {
-                const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
-                throw new WorkspaceError(
-                    body?.error?.code ?? 'server',
-                    body?.error?.message ?? 'The server could not complete this request.',
-                );
-            }
+            const response = await fetch(this.url + path, this.fetchOptions(init, controller));
+            if (!response.ok) throw await errorFrom(response);
             return response;
         } catch (error) {
             if (error instanceof WorkspaceError) throw error;
@@ -163,6 +154,23 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
             clearTimeout(timeout);
             this.controllers.delete(controller);
         }
+    }
+
+    private fetchOptions(init: RequestInit, controller: AbortController): RequestInit {
+        return {
+            ...init,
+            signal: controller.signal,
+            credentials: 'include',
+            headers: {
+                ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+                ...this.authorizationHeader(),
+                ...init.headers,
+            },
+        };
+    }
+
+    private authorizationHeader(): Record<string, string> {
+        return this.token ? { Authorization: `Bearer ${this.token}` } : {};
     }
 
     private decode(input: unknown): WorkspaceData {
@@ -180,7 +188,7 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
                 ...image,
                 source: {
                     uri: this.url + image.url,
-                    ...(this.token ? { headers: { Authorization: `Bearer ${this.token}` } } : {}),
+                    ...(this.token ? { headers: this.authorizationHeader() } : {}),
                 },
             })),
         };
@@ -192,4 +200,12 @@ export class HttpWorkspace implements WorkspaceGateway, AccountGateway {
             body: JSON.stringify({ ...input, expected_account_id: this.accountId }),
         });
     }
+}
+
+async function errorFrom(response: Response) {
+    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    return new WorkspaceError(
+        body?.error?.code ?? 'server',
+        body?.error?.message ?? 'The server could not complete this request.',
+    );
 }
