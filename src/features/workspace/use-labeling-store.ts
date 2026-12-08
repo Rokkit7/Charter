@@ -1,4 +1,3 @@
-import { useForegroundPolling } from '@/hooks/use-foreground-polling';
 import { copy } from '@/content/en';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
@@ -24,6 +23,7 @@ import {
     newOperationId,
     type PitfallSelection,
 } from './decision-input';
+import { useDatasetDiscovery } from './use-dataset-discovery';
 import { applyCommand, applyPending, staleStateCodes, type SaveTask } from './pending-commands';
 
 type Access = 'checking' | 'signed-out' | 'demo' | 'authenticated';
@@ -45,8 +45,6 @@ const accessFor = (gateway: WorkspaceGateway): Access =>
 const identityOf = (snapshot: WorkspaceData) =>
     `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
 
-const accountIdOf = (identity: string) => identity.split(':')[0];
-
 export function useLabelingStore() {
     const [data, setData] = useState<WorkspaceData>(empty);
     const [ready, setReady] = useState(false);
@@ -62,18 +60,17 @@ export function useLabelingStore() {
     const [deferred, setDeferred] = useState<string[]>([]);
     const [focusId, setFocusId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const [checkingDataset, setCheckingDataset] = useState(false);
-    const [datasetCheckError, setDatasetCheckError] = useState(false);
     const gateway = useRef<WorkspaceGateway | null>(null);
     const identity = useRef('');
     const lock = useRef(false);
     const confirmed = useRef<WorkspaceData>(empty);
     const saveQueue = useRef<SaveTask[]>([]);
     const saveWorker = useRef<Promise<void> | null>(null);
-    const discoveryInFlight = useRef(false);
 
     // --- Small shared steps -------------------------------------------------------------
 
+    const currentGateway = useCallback(() => gateway.current, []);
+    const currentIdentity = useCallback(() => identity.current, []);
     const isIdle = useCallback(() => !lock.current && saveQueue.current.length === 0, []);
     const isLockedOrSaving = () => lock.current || saveWorker.current !== null;
 
@@ -212,51 +209,6 @@ export function useLabelingStore() {
         };
     }, [load]);
 
-    // --- Dataset discovery --------------------------------------------------------------
-
-    const checkForDataset = useCallback(
-        async (active: HttpWorkspace) => {
-            const expectedAccount = accountIdOf(identity.current);
-            const snapshot = await active.load();
-            if (active !== gateway.current) return true;
-            if (snapshot.account?.id !== expectedAccount) {
-                failure(new WorkspaceError('unauthorized', copy.sessionAccountChanged));
-                return false;
-            }
-            if (isIdle() && snapshot.dataset) await accept(snapshot);
-            setDatasetCheckError(false);
-            return true;
-        },
-        [accept, failure, isIdle],
-    );
-
-    const refreshDataset = useCallback(async () => {
-        const active = gateway.current;
-        if (!(active instanceof HttpWorkspace) || !isIdle() || discoveryInFlight.current)
-            return true;
-        discoveryInFlight.current = true;
-        setCheckingDataset(true);
-        try {
-            return await checkForDataset(active);
-        } catch (cause) {
-            if (active === gateway.current) {
-                if (isUnauthorized(cause)) failure(cause);
-                else setDatasetCheckError(true);
-            }
-            return false;
-        } finally {
-            discoveryInFlight.current = false;
-            setCheckingDataset(false);
-        }
-    }, [checkForDataset, failure, isIdle]);
-
-    useForegroundPolling(
-        access === 'authenticated' && !data.dataset,
-        refreshDataset,
-        appConfig.datasetPollIntervalMs,
-        appConfig.datasetPollMaxIntervalMs,
-    );
-
     // --- Save queue ---------------------------------------------------------------------
 
     const announceSaved = useCallback(
@@ -330,6 +282,15 @@ export function useLabelingStore() {
         },
         [error, flushSaveQueue],
     );
+
+    const { checkingDataset, datasetCheckError, refreshDataset } = useDatasetDiscovery({
+        enabled: access === 'authenticated' && !data.dataset,
+        currentGateway,
+        currentIdentity,
+        isIdle,
+        accept,
+        failure,
+    });
 
     // --- What the screen is showing -----------------------------------------------------
 
