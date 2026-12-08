@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { downloadManifest } from '@/lib/export';
+import { downloadManifest } from '@/lib/downloads/export';
 import { manifestFiles } from '@/domain/files';
 import { useLabeling } from '@/providers/labeling-provider';
 import { useToast } from '@/providers/toast-provider';

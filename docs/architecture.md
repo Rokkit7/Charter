@@ -5,21 +5,24 @@ shared screens use typed React Native styles so they also work on Android and iO
 
 ## Ownership
 
-| Directory            | Responsibility                                                              |
-| -------------------- | --------------------------------------------------------------------------- |
-| `src/app`            | Expo Router entry points and root navigation only                           |
-| `src/features`       | Screens and the hooks that coordinate each user workflow                    |
-| `src/components`     | Reusable rendering, controls, fields, and gesture adapters                  |
-| `src/ui`             | Shared spacing, sizing, typography, motion, and memoized themed styles      |
-| `src/content`        | Product labels, accessibility copy, and download messages                   |
-| `src/config`         | Client configuration, storage keys, navigation destinations                 |
-| `src/domain`         | Platform-independent label invariants, contracts, validation, export schema |
-| `src/application`    | Workspace/account ports and display DTOs; no dependency on demo fixtures    |
-| `src/infrastructure` | HTTP, session restoration, storage, source resolution, native image files   |
-| `src/lib`            | Small platform-specific entry points and tested gesture geometry            |
-| `src/providers`      | React context bridges and cross-cutting appearance/notifications            |
-| `server/src`         | Authentication, workspace service, repository, imports, HTTP composition    |
-| `server/src/http`    | HTTP parsing and response helpers                                           |
+| Directory              | Responsibility                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/app`              | Expo Router entry points and root navigation only                                                              |
+| `src/features`         | Screens and the hooks that coordinate each user workflow                                                       |
+| `src/components`       | Rendering grouped by role: `image-card`, `image-viewer`, `pitfalls`, `labeling`, `feedback`, `forms`, `layout` |
+| `src/ui`               | Shared spacing, sizing, typography, motion, and memoized themed styles                                         |
+| `src/content`          | Product labels, accessibility copy, and download messages                                                      |
+| `src/config`           | Client configuration, storage keys, navigation destinations                                                    |
+| `src/domain`           | Platform-independent label invariants, contracts, validation, export schema                                    |
+| `src/application`      | Workspace/account ports and display DTOs; no dependency on demo fixtures                                       |
+| `src/infrastructure`   | `workspace` (HTTP/local gateways), `session` (tokens, remembered login), `images`                              |
+| `src/lib`              | `downloads` (platform save/export) and `gestures` (tested swipe/viewer geometry)                               |
+| `src/providers`        | React context bridges and cross-cutting appearance/notifications                                               |
+| `server/src`           | Entry points (`main`, `cli`), HTTP composition, config                                                         |
+| `server/src/auth`      | Accounts, sessions, password hashing                                                                           |
+| `server/src/workspace` | Labeling rules and the SQLite repository                                                                       |
+| `server/src/import`    | Dataset and ChartPF importers                                                                                  |
+| `server/src/http`      | Request parsing, credentials, rate limiting, image streaming                                                   |
 
 ## Adding or changing behavior
 

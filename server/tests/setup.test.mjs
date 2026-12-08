@@ -5,10 +5,10 @@ import { promisify } from 'node:util';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { AuthService } from '../src/auth.ts';
-import { openDatabase } from '../src/database.ts';
-import { SqliteWorkspaceRepository } from '../src/sqlite-workspace.ts';
-import { WorkspaceService } from '../src/workspace.ts';
+import { AuthService } from '../src/auth/auth.ts';
+import { openDatabase } from '../src/persistence/database.ts';
+import { SqliteWorkspaceRepository } from '../src/workspace/sqlite-workspace.ts';
+import { WorkspaceService } from '../src/workspace/workspace.ts';
 
 const exec = promisify(execFile);
 const cli = resolve('server/src/cli.ts');

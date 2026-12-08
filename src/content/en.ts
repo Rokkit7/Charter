@@ -54,6 +54,9 @@ export const copy = {
     couldNotOpenYourWorkspaceRetry:
         'Could not open your workspace. Retry to load it; nothing has been overwritten.',
     signedOut: 'Signed out',
+    signedInToWorkspace: 'Signed in to your research workspace',
+    lastDecisionUndone: 'Last decision undone. Review this image again.',
+    taxonomyPreferenceSaved: 'Taxonomy preference saved',
     openAWorkspaceBeforeExporting: 'Open a workspace before exporting.',
     signInToManageAnAccount: 'Sign in to manage an account.',
     skippedForThisSessionImageRemains: 'Skipped for this session. Image remains unlabeled.',

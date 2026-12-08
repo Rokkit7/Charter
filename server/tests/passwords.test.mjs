@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';
-import { hashPassword, verifyPassword } from '../src/passwords.ts';
-import { AuthService } from '../src/auth.ts';
-import { openDatabase } from '../src/database.ts';
+import { hashPassword, verifyPassword } from '../src/auth/passwords.ts';
+import { AuthService } from '../src/auth/auth.ts';
+import { openDatabase } from '../src/persistence/database.ts';
 
 test('password hashes are salted, versioned, and support legacy account upgrades', async () => {
     const password = 'private-user-password';

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { PageShell } from '@/components/page-shell';
-import { SaveFeedback } from '@/components/controls';
+import { PageShell } from '@/components/layout/page-shell';
+import { SaveFeedback } from '@/components/labeling/controls';
 import { routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';

@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
-import { Button } from '@/components/controls';
-import { ImageCard } from '@/components/image-card';
-import { LoadingState } from '@/components/loading-state';
+import { Button } from '@/components/labeling/controls';
+import { ImageCard } from '@/components/image-card/image-card';
+import { LoadingState } from '@/components/feedback/loading-state';
 import { appConfig, routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';

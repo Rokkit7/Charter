@@ -4,6 +4,7 @@ import {
     exportManifest,
     initialState,
     openImages,
+    orderReviewQueue,
     parseSavedState,
     recordDecision,
     undoDecision,
@@ -134,4 +135,13 @@ test('unlabeled images never appear in a manifest', () => {
     const lines = exportManifest(images, state).trim().split('\n');
     assert.equal(lines.length, 1);
     assert.equal(JSON.parse(lines[0]).file_name, 'images/a.png');
+});
+
+test('review queue puts deferred images last and a focused image first', () => {
+    const open = ['a', 'b', 'c', 'd'].map((id) => ({ id, file_name: `images/${id}.png` }));
+    const ids = (queue) => queue.map((image) => image.id);
+    assert.deepEqual(ids(orderReviewQueue(open, [], null)), ['a', 'b', 'c', 'd']);
+    assert.deepEqual(ids(orderReviewQueue(open, ['a', 'c'], null)), ['b', 'd', 'a', 'c']);
+    assert.deepEqual(ids(orderReviewQueue(open, ['a'], 'c')), ['c', 'b', 'd', 'a']);
+    assert.deepEqual(ids(orderReviewQueue(open, ['gone'], 'missing')), ['a', 'b', 'c', 'd']);
 });

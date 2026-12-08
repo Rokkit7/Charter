@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Button } from '@/components/controls';
-import { ConfirmationDialog } from '@/components/confirmation-dialog';
+import { Button } from '@/components/labeling/controls';
+import { ConfirmationDialog } from '@/components/feedback/confirmation-dialog';
 import { copy } from '@/content/en';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useLabeling } from '@/providers/labeling-provider';

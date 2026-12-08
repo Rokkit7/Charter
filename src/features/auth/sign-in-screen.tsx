@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
-import { PageShell } from '@/components/page-shell';
-import { CredentialForm } from '@/components/credential-form';
+import { PageShell } from '@/components/layout/page-shell';
+import { CredentialForm } from '@/components/forms/credential-form';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './sign-in-screen.styles';

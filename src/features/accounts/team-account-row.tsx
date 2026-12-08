@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import type { ManagedAccount } from '@/domain/accounts';
-import { Button } from '@/components/controls';
+import { Button } from '@/components/labeling/controls';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './account-screen.styles';

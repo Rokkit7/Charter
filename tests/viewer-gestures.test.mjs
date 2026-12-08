@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rubberBand, ViewerGestures } from '../src/lib/viewer-gestures.ts';
-import { swipeChoice, swipeRearmed } from '../src/lib/swipe.ts';
+import { rubberBand, ViewerGestures } from '../src/lib/gestures/viewer-gestures.ts';
+import { swipeChoice, swipeRearmed } from '../src/lib/gestures/swipe.ts';
 
 const point = (id, x, y = 400) => ({ id, x, y });
 

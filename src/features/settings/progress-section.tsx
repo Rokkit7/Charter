@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import { Button } from '@/components/controls';
+import { Button } from '@/components/labeling/controls';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';
 import { useThemedStyles } from '@/ui/use-themed-styles';
