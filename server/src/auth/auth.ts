@@ -13,6 +13,28 @@ import { requireValue, ServiceError } from '../errors.ts';
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 type AccountRow = Account & { active: number; password_hash: string };
 
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const invalidCredentials = () =>
+    new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+const adminAlreadyExists = () =>
+    new ServiceError(409, 'admin_exists', serverCopy.anActiveAdministratorAlreadyExistsSign);
+
+function requireValidEmail(email: string) {
+    const isWellFormed = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    requireValue(
+        isWellFormed && email.length <= accountPolicy.emailMaxLength,
+        serverCopy.aValidEmailIsRequired,
+    );
+}
+
+function requireValidPassword(password: string) {
+    requireValue(
+        password.length >= accountPolicy.passwordMinLength &&
+            password.length <= accountPolicy.passwordMaxLength,
+        serverCopy.passwordMustContain12256Characters,
+    );
+}
+
 export class AuthService {
     private db: DatabaseSync;
 
@@ -21,12 +43,7 @@ export class AuthService {
     }
 
     async createInitialAdmin(email: string, password: string) {
-        if (this.db.prepare(sql.activeAdministrator).get())
-            throw new ServiceError(
-                409,
-                'admin_exists',
-                serverCopy.anActiveAdministratorAlreadyExistsSign,
-            );
+        if (this.db.prepare(sql.activeAdministrator).get()) throw adminAlreadyExists();
         return this.createAccount(email, password, 'admin', true);
     }
 
@@ -36,17 +53,9 @@ export class AuthService {
         role: Account['role'],
         initialAdminOnly = false,
     ) {
-        email = email.trim().toLowerCase();
-        requireValue(
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
-                email.length <= accountPolicy.emailMaxLength,
-            serverCopy.aValidEmailIsRequired,
-        );
-        requireValue(
-            password.length >= accountPolicy.passwordMinLength &&
-                password.length <= accountPolicy.passwordMaxLength,
-            serverCopy.passwordMustContain12256Characters,
-        );
+        email = normalizeEmail(email);
+        requireValidEmail(email);
+        requireValidPassword(password);
         requireValue(role === 'admin' || role === 'labeler', serverCopy.invalidAccountRole);
         const encoded = await hashPassword(password);
         const account = { id: randomUUID(), email, role };
@@ -54,12 +63,7 @@ export class AuthService {
             const created = this.db
                 .prepare(initialAdminOnly ? sql.createInitialAdmin : sql.createAccount)
                 .run(account.id, email, encoded, role, defaultTaxonomyId);
-            if (created.changes !== 1)
-                throw new ServiceError(
-                    409,
-                    'admin_exists',
-                    serverCopy.anActiveAdministratorAlreadyExistsSign,
-                );
+            if (created.changes !== 1) throw adminAlreadyExists();
         } catch (error) {
             if (this.db.prepare(sql.accountIdByEmail).get(email))
                 throw new ServiceError(
@@ -73,21 +77,19 @@ export class AuthService {
     }
 
     async login(email: string, password: string) {
-        const row = this.db.prepare(sql.credentialsByEmail).get(email.trim().toLowerCase()) as
+        const row = this.db.prepare(sql.credentialsByEmail).get(normalizeEmail(email)) as
             AccountRow | undefined;
         const verification = await verifyPassword(
             password,
             row?.password_hash ?? dummyPasswordHash,
         );
-        if (!row?.active || !verification.valid)
-            throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+        if (!row?.active || !verification.valid) throw invalidCredentials();
         if (verification.needsUpgrade) {
             const upgraded = await hashPassword(password);
             const result = this.db
                 .prepare(sql.upgradePasswordHash)
                 .run(upgraded, row.id, row.password_hash);
-            if (result.changes !== 1)
-                throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+            if (result.changes !== 1) throw invalidCredentials();
             row.password_hash = upgraded;
         }
         const token = randomBytes(securityPolicy.session.tokenBytes).toString('base64url');
@@ -100,8 +102,7 @@ export class AuthService {
                 row.id,
                 row.password_hash,
             );
-        if (issued.changes !== 1)
-            throw new ServiceError(401, 'credentials', serverCopy.emailOrPasswordIsIncorrect);
+        if (issued.changes !== 1) throw invalidCredentials();
         return { token, account: { id: row.id, email: row.email, role: row.role } };
     }
 
@@ -145,11 +146,7 @@ export class AuthService {
         currentPassword: string,
         newPassword: string,
     ) {
-        requireValue(
-            newPassword.length >= accountPolicy.passwordMinLength &&
-                newPassword.length <= accountPolicy.passwordMaxLength,
-            serverCopy.passwordMustContain12256Characters,
-        );
+        requireValidPassword(newPassword);
         requireValue(currentPassword !== newPassword, serverCopy.chooseADifferentPassword);
         const row = this.db.prepare(sql.activePasswordHash).get(account.id) as
             | {
@@ -163,12 +160,8 @@ export class AuthService {
     }
 
     async resetAdminPassword(email: string, newPassword: string) {
-        requireValue(
-            newPassword.length >= accountPolicy.passwordMinLength &&
-                newPassword.length <= accountPolicy.passwordMaxLength,
-            serverCopy.passwordMustContain12256Characters,
-        );
-        const row = this.db.prepare(sql.credentialsByEmail).get(email.trim().toLowerCase()) as
+        requireValidPassword(newPassword);
+        const row = this.db.prepare(sql.credentialsByEmail).get(normalizeEmail(email)) as
             AccountRow | undefined;
         if (!row?.active || row.role !== 'admin')
             throw new ServiceError(404, 'not_found', serverCopy.activeAdminWasNotFound);
@@ -205,7 +198,7 @@ export class AuthService {
     }
 
     revoke(email: string) {
-        const row = this.db.prepare(sql.accountIdByEmail).get(email.trim().toLowerCase()) as
+        const row = this.db.prepare(sql.accountIdByEmail).get(normalizeEmail(email)) as
             | {
                   id: string;
               }
