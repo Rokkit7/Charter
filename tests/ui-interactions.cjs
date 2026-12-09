@@ -28,7 +28,9 @@ const os = require('node:os');
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('console', (message) => {
-            if (message.type() === 'error') errors.push(message.text());
+            // The sign-in page probing an offline default server is expected network noise.
+            if (message.type() === 'error' && !/ERR_CONNECTION_REFUSED/.test(message.text()))
+                errors.push(message.text());
         });
         const button = (name) => page.getByRole('button', { name, exact: true });
         const ready = () =>
@@ -254,7 +256,7 @@ const os = require('node:os');
             await page.getByRole('textbox', { name: 'Search categories or labels' }).count(),
             1,
         );
-        assert.equal(await page.getByRole('button', { name: /^Remove / }).count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'View (0)' }).isDisabled(), true);
         const panel = page.getByTestId('pitfall-panel');
         const initial = await panel.boundingBox();
         const handle = await page.getByTestId('pitfall-drag-handle').boundingBox();
@@ -272,7 +274,7 @@ const os = require('node:os');
             .getByRole('button', { name: 'Misinformation · M1: Inaccuracy', exact: true })
             .click();
         await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
-        await button('Cancel').click();
+        await button('Close pitfalls').click();
         await page.waitForTimeout(400);
         await button('Pitfalls').click();
         await page.waitForTimeout(600);
@@ -284,6 +286,7 @@ const os = require('node:os');
         await panel.waitFor({ state: 'detached' });
         await button('Settings').click();
         assert.equal(await page.getByText('YOUR LABELING WORKSPACE', { exact: true }).count(), 0);
+        await button('Appearance').click();
         await page.getByRole('radio', { name: 'Dark', exact: true }).click();
         await page.waitForFunction(() => localStorage.getItem('charter:appearance') === 'dark');
         await page.screenshot({
@@ -293,19 +296,23 @@ const os = require('node:os');
         await page.reload();
         await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await button('Appearance').click();
         await page.getByRole('radio', { name: 'Dark', exact: true, checked: true }).waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.style.colorScheme), 'dark');
+        await button('Back to settings').click();
         await button('Back to labeling').click();
         await ready();
         await page.waitForTimeout(500);
         await page.screenshot({ path: path.join(os.tmpdir(), 'charter-main-dark.png') });
         await button('Settings').click();
+        await button('Appearance').click();
         await page.getByRole('radio', { name: 'System', exact: true }).click();
         await page.waitForFunction(() => localStorage.getItem('charter:appearance') === 'system');
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.waitForFunction(() => document.documentElement.style.colorScheme === 'dark');
         await page.emulateMedia({ colorScheme: 'light' });
         await page.waitForFunction(() => document.documentElement.style.colorScheme === 'light');
+        await button('Back to settings').click();
         await button('Back to labeling').click();
         await ready();
         await page.waitForTimeout(500);

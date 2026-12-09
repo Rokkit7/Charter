@@ -55,6 +55,13 @@ const { join, resolve } = require('node:path');
             await page.goto(client);
             await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
             await page.getByRole('textbox', { name: 'Server URL' }).fill(url);
+            await page.getByRole('button', { name: 'Save server', exact: true }).click();
+            const host = new URL(url).host;
+            await page.getByRole('button', { name: `Server: ${host}`, exact: true }).waitFor();
+            await page
+                .getByText(/^Online · \d+ ms$/)
+                .first()
+                .waitFor();
             await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
             await page.getByLabel('Password', { exact: true }).fill(password);
             assert.equal(
@@ -112,7 +119,7 @@ const { join, resolve } = require('node:path');
                 if (request.url().endsWith('/api/logout')) logoutRequests++;
             };
             page.on('request', countLogout);
-            await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+            await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
             const confirmation = page.getByRole('button', {
                 name: 'Confirm sign out',
                 exact: true,
@@ -124,7 +131,7 @@ const { join, resolve } = require('node:path');
             );
             await page.getByRole('button', { name: 'Cancel', exact: true }).click();
             assert.equal(logoutRequests, 0, 'cancelling sign-out sends no request');
-            await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+            await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
             await page.getByRole('button', { name: 'Confirm sign out', exact: true }).click();
             await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
             assert.equal(logoutRequests, 1, 'confirming signs out exactly once');
@@ -266,6 +273,22 @@ const { join, resolve } = require('node:path');
             await new Promise((resolve) => setTimeout(resolve, 600));
             await route.continue();
         });
+        await a.evaluate(() => {
+            window.progressSamples = [];
+            window.progressTimer = setInterval(
+                () =>
+                    window.progressSamples.push(
+                        new DOMMatrix(
+                            getComputedStyle(
+                                document.querySelector(
+                                    '[data-testid="main-workspace"] [data-testid="progress-fill"]',
+                                ),
+                            ).transform,
+                        ).a,
+                    ),
+                16,
+            );
+        });
         await a.getByRole('button', { name: 'Chart', exact: true }).click();
         await a.getByTestId('save-indicator').waitFor();
         const actionsDuring = await a
@@ -276,25 +299,15 @@ const { join, resolve } = require('node:path');
             await a.getByTestId('main-workspace').getByText('Saving…', { exact: true }).count(),
             0,
         );
-        await a.evaluate(() => {
-            window.progressSamples = [];
-            window.progressTimer = setInterval(
-                () =>
-                    window.progressSamples.push(
-                        new DOMMatrix(
-                            getComputedStyle(
-                                document.querySelector('[data-testid="progress-fill"]'),
-                            ).transform,
-                        ).a,
-                    ),
-                16,
-            );
-        });
         await a.waitForFunction(
             () =>
                 document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') === '1',
         );
-        await a.getByTestId('progress-percent').filter({ hasText: '13%' }).waitFor();
+        await a
+            .getByTestId('main-workspace')
+            .getByTestId('progress-percent')
+            .filter({ hasText: '13%' })
+            .waitFor();
         assert.ok(
             await a.evaluate(() => {
                 clearInterval(window.progressTimer);
@@ -329,7 +342,7 @@ const { join, resolve } = require('node:path');
         );
         await a.getByRole('button', { name: 'High Quality', exact: true }).click();
         await a
-            .getByTestId('main-workspace')
+            .getByTestId('toast')
             .getByText(/workspace changed on another device/)
             .waitFor();
         assert.equal(
@@ -337,10 +350,7 @@ const { join, resolve } = require('node:path');
             2,
             'stale mutation was rejected',
         );
-        await a
-            .getByTestId('main-workspace')
-            .getByRole('button', { name: 'Retry', exact: true })
-            .click();
+        await a.getByTestId('toast').getByRole('button', { name: 'Retry', exact: true }).click();
         await a.waitForFunction(
             () =>
                 document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') === '2',
@@ -353,13 +363,20 @@ const { join, resolve } = require('node:path');
         assert.equal(await a.getByTestId('toast').count(), 0, 'High Quality does not toast');
         await a.reload();
         await a.getByRole('button', { name: 'Settings', exact: true }).click();
-        assert.equal(await a.getByRole('button', { name: 'Sign out', exact: true }).count(), 0);
-        assert.equal(await a.getByText(alice.email, { exact: true }).count(), 0);
+        await a.getByRole('button', { name: 'Sign out', exact: true }).waitFor();
+        await a.getByText(alice.email, { exact: true }).waitFor();
+        await a.getByText('Labeler', { exact: true }).waitFor();
+        await a.getByRole('button', { name: 'Review labels', exact: true }).click();
         const download = a.waitForEvent('download');
         await a.getByRole('button', { name: 'Download metadata.jsonl' }).click();
         assert.equal((await download).suggestedFilename(), 'metadata.jsonl');
+        await a.getByRole('button', { name: 'Back to settings', exact: true }).click();
         await a.getByRole('button', { name: 'Manage account', exact: true }).click();
-        await a.getByText(alice.email, { exact: true }).waitFor();
+        await a.getByRole('heading', { name: 'Manage account', exact: true }).waitFor();
+        await a.getByText(alice.email, { exact: true }).last().waitFor();
+        // The download notice would sit over the sign-out row; clear it first.
+        await a.getByRole('button', { name: 'Dismiss notification' }).click();
+        await a.getByTestId('toast').waitFor({ state: 'detached' });
         await confirmSignOut(a);
         await a.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
         await a.reload();
@@ -378,6 +395,16 @@ const { join, resolve } = require('node:path');
         );
         const owner = await signIn('admin@charter.test', 'admin-browser-password');
         await owner.getByRole('button', { name: 'Settings', exact: true }).click();
+        await owner.getByText('admin@charter.test', { exact: true }).waitFor();
+        await owner.getByText('Administrator', { exact: true }).waitFor();
+        // Personal and team review sit behind tabs.
+        await owner.getByRole('button', { name: 'Review labels', exact: true }).click();
+        await owner.getByRole('radio', { name: 'My labels', exact: true, checked: true }).waitFor();
+        await owner.getByRole('radio', { name: 'Team labels', exact: true }).click();
+        await owner
+            .getByRole('radio', { name: 'Team labels', exact: true, checked: true })
+            .waitFor();
+        await owner.getByRole('button', { name: 'Back to settings', exact: true }).click();
         await owner.getByRole('button', { name: 'Manage account', exact: true }).click();
         assert.equal(
             await owner.getByLabel('Current password', { exact: true }).count(),
@@ -428,6 +455,7 @@ const { join, resolve } = require('node:path');
         await updatedCarol.getByRole('button', { name: 'Pitfalls', exact: true }).click();
         await updatedCarol.getByRole('button', { name: 'Expand all', exact: true }).click();
         await updatedCarol.getByRole('checkbox').first().click();
+        await updatedCarol.getByRole('button', { name: 'View (1)', exact: true }).click();
         await updatedCarol.getByRole('button', { name: 'Submit (1)', exact: true }).click();
         await updatedCarol.getByTestId('pitfall-panel').waitFor({ state: 'detached' });
         assert.equal(

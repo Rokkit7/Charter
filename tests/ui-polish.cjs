@@ -18,7 +18,9 @@ const path = require('node:path');
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('console', (message) => {
-            if (message.type() === 'error') errors.push(message.text());
+            // The sign-in page probing an offline default server is expected network noise.
+            if (message.type() === 'error' && !/ERR_CONNECTION_REFUSED/.test(message.text()))
+                errors.push(message.text());
         });
         const button = (name) => page.getByRole('button', { name, exact: true });
         const ready = async () => {
@@ -33,9 +35,6 @@ const path = require('node:path');
         await page.goto(process.env.CHARTER_URL || 'http://localhost:8087');
         await page.getByRole('button', { name: 'Use local demo', exact: true }).click();
         await ready();
-        await page.waitForFunction(
-            () => !document.querySelector('[data-focused="true"]')?.getAnimations().length,
-        );
         for (const height of [915, 640, 568]) {
             await page.setViewportSize({ width: height === 568 ? 320 : 360, height });
             await page.waitForTimeout(150);
@@ -107,7 +106,7 @@ const path = require('node:path');
             (await preview.boundingBox()).y + (await preview.boundingBox()).height <=
                 (await panel.boundingBox()).y + 1,
         );
-        await button('Cancel').click();
+        await button('Close pitfalls').click();
         await ready();
         await button('Open image fullscreen').click();
         await page.getByTestId('zoom-viewport').waitFor();
@@ -227,25 +226,45 @@ const path = require('node:path');
         await page.getByRole('radio', { name: 'Lo et al.' }).click();
         await page.getByTestId('toast').waitFor();
         await swipeToast(1);
+        await button('Review labels').click();
         const download = page.waitForEvent('download');
         await button('Download metadata.jsonl').click();
         const file = await download;
         assert.equal(file.suggestedFilename(), 'metadata.jsonl');
         const row = JSON.parse((await fs.readFile(await file.path(), 'utf8')).trim());
         assert.equal(row.high_quality, true);
+        await button('Back to settings').click();
+        await page.waitForTimeout(600); // let the slide back to settings finish
+        // Samples the settings screen's horizontal position while a route transition runs.
+        const trackBackButton = () =>
+            page.evaluate(
+                () =>
+                    new Promise((resolve) => {
+                        const xs = [];
+                        const started = performance.now();
+                        const tick = () => {
+                            const el = document.querySelector('[aria-label="Back to labeling"]');
+                            if (el) xs.push(Math.round(el.getBoundingClientRect().x));
+                            if (performance.now() - started < 700) requestAnimationFrame(tick);
+                            else resolve(xs);
+                        };
+                        tick();
+                    }),
+            );
         for (let i = 0; i < 2; i++) {
+            const leaving = trackBackButton();
             await button('Back to labeling').click();
+            const out = await leaving;
+            assert.ok(
+                Math.max(...out) > out[0] + 80,
+                'going back slides the settings screen out to the right',
+            );
             await ready();
-            await page.waitForTimeout(220);
             assert.equal(await button('Settings').isVisible(), true);
             await button('Settings').click();
             await button('Back to labeling').waitFor();
-            assert.notEqual(
-                await button('Back to labeling').evaluate(
-                    (el) => getComputedStyle(el.closest('[data-focused="true"]')).animationName,
-                ),
-                'none',
-            );
+            const entering = await trackBackButton();
+            assert.ok(entering[0] > entering.at(-1) + 80, 'a new screen slides in from the right');
         }
         assert.deepEqual(errors, []);
         console.log(

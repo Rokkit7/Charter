@@ -80,13 +80,20 @@ const fs = require('node:fs/promises');
     assert.equal((await read()).decisions[1].label, 'no_chart');
     await waitEnabled(quality());
     await drag(0, -110);
+    // One button shows the picks; only then do Edit selection and Submit appear.
+    const view = () => page.getByRole('button', { name: /^View \(/ });
     const submit = () => page.getByRole('button', { name: /^Submit/ });
+    const submitSelection = async () => {
+        if (await view().count()) await view().click();
+        await submit().click();
+    };
     const panel = page.getByTestId('pitfall-panel');
     const search = panel.getByRole('textbox', { name: 'Search categories or labels' });
     const expandAll = panel.getByRole('button', { name: 'Expand all', exact: true });
     const collapseAll = panel.getByRole('button', { name: 'Collapse all', exact: true });
-    await submit().waitFor();
-    assert.equal(await submit().isDisabled(), true, 'empty selection blocked');
+    await view().waitFor();
+    assert.equal(await view().isDisabled(), true, 'empty selection blocked');
+    assert.equal(await submit().count(), 0, 'submit waits for the selection view');
     assert.equal(await panel.getByRole('checkbox').count(), 0, 'categories start collapsed');
     const inaccuracy = panel.getByRole('button', {
         name: 'Misinformation · M1: Inaccuracy',
@@ -97,14 +104,14 @@ const fs = require('node:fs/promises');
     assert.equal(await inaccuracy.getAttribute('aria-expanded'), 'true');
     await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
     await page.getByRole('checkbox', { name: 'Mathematical error' }).click();
-    await page.getByRole('button', { name: 'Remove Data-visual disproportion' }).click();
+    await page.getByRole('checkbox', { name: 'Data-visual disproportion' }).click();
     assert.equal(
         await page
             .getByRole('checkbox', { name: 'Data-visual disproportion' })
             .getAttribute('aria-checked'),
         'false',
     );
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'Close pitfalls', exact: true }).click();
     assert.equal((await read()).decisions.length, 2);
     await pitfalls().click();
     await search.fill('  mAtHeMaTiCaL eRrOr  ');
@@ -113,7 +120,7 @@ const fs = require('node:fs/promises');
     await search.fill('Nonexistent label');
     await panel.getByText('No matching categories or labels.').waitFor();
     assert.equal(await expandAll.isDisabled(), true);
-    assert.equal(await submit().isEnabled(), true, 'search retains hidden selections');
+    assert.equal(await view().isEnabled(), true, 'search retains hidden selections');
     await search.fill('inaccuracy');
     assert.equal(
         await panel.getByRole('checkbox').count(),
@@ -144,7 +151,7 @@ const fs = require('node:fs/promises');
             return original.call(this, k, v);
         };
     }, key);
-    await submit().click();
+    await submitSelection();
     await page
         .getByTestId('pitfall-panel')
         .getByText(/Could not save on this device/)
@@ -187,12 +194,13 @@ const fs = require('node:fs/promises');
         1,
     );
     await panel.getByRole('checkbox', { name: 'Truncated axis', exact: true }).click();
-    await submit().click();
+    await submitSelection();
     await waitCount(4);
     const data = await read();
     assert.equal(data.decisions[2].taxonomy_id, 'lan-liu');
     assert.equal(data.decisions[3].taxonomy_id, 'lan-liu');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Review labels', exact: true }).click();
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download metadata.jsonl', exact: true }).click();
     const file = await downloaded;
@@ -205,6 +213,7 @@ const fs = require('node:fs/promises');
     assert.deepEqual(lines[2].pitfall_ids, ['lan-liu-004']);
     assert.equal(lines[3].taxonomy_version, '2025');
     assert.deepEqual(lines[3].pitfall_ids, ['lan-liu-003']);
+    await page.getByRole('button', { name: 'Back to settings' }).click();
     await page.getByRole('button', { name: 'Back to labeling' }).click();
     await page.waitForURL((url) => url.pathname === '/');
     await waitEnabled(quality());
@@ -221,7 +230,7 @@ const fs = require('node:fs/promises');
     assert.equal(await panel.getByRole('checkbox').count(), 74);
     await search.fill('Truncated Axis');
     await panel.getByRole('checkbox', { name: 'Truncated Axis', exact: true }).click();
-    await submit().click();
+    await submitSelection();
     await waitCount(5);
     const loDecision = (await read()).decisions.at(-1);
     assert.equal(loDecision.taxonomy_id, 'lo');
@@ -239,13 +248,13 @@ const fs = require('node:fs/promises');
     await page.screenshot({ path: require('node:os').tmpdir() + '/charter-verified.png' });
     await pitfalls().click();
     await page.waitForTimeout(400);
-    let submitBounds = await submit().boundingBox();
+    let submitBounds = await view().boundingBox();
     assert.ok(
         submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= 915,
         'sheet footer stays visible',
     );
     await page.screenshot({ path: require('node:os').tmpdir() + '/charter-pitfalls.png' });
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'Close pitfalls', exact: true }).click();
     await page.setViewportSize({ width: 360, height: 640 });
     await page.screenshot({
         path: require('node:os').tmpdir() + '/charter-small.png',
@@ -261,7 +270,7 @@ const fs = require('node:fs/promises');
     await expandAll.click();
     await panel.getByRole('checkbox').first().click();
     await panel.getByRole('checkbox').last().click();
-    submitBounds = await submit().boundingBox();
+    submitBounds = await view().boundingBox();
     assert.ok(
         submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= 640,
         'small screen sheet footer stays visible with selections across the full catalog',

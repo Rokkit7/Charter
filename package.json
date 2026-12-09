@@ -51,7 +51,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:web": "node --test --test-concurrency=1 tests/browser-smoke.cjs tests/image-errors.cjs tests/ui-interactions.cjs tests/viewer-touch.cjs tests/ui-polish.cjs",
+    "test:web": "node --test --test-concurrency=1 tests/browser-smoke.cjs tests/image-errors.cjs tests/ui-interactions.cjs tests/viewer-touch.cjs tests/ui-polish.cjs tests/ui-features.cjs tests/ui-rereview.cjs tests/ui-servers.cjs tests/ui-review-list.cjs",
     "server": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning server/src/main.ts",
     "server:manage": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning server/src/cli.ts",
     "test:server": "node --experimental-strip-types --test server/tests/*.test.mjs",
