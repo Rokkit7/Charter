@@ -3,11 +3,13 @@ import { accountPolicy } from '@/config/account-policy';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';
 import { useToast } from '@/providers/toast-provider';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useAsyncAction } from '@/hooks/use-async-action';
 export function usePasswordChange() {
     const workspace = useLabeling();
     const { show } = useToast();
     const action = useAsyncAction(workspace.busy);
+    useErrorToast(action.error);
     const [current, setCurrent] = useState(''),
         [password, setPassword] = useState(''),
         [confirmation, setConfirmation] = useState('');

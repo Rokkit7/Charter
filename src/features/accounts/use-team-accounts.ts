@@ -4,6 +4,7 @@ import type { ManagedAccount } from '@/domain/accounts';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';
 import { useToast } from '@/providers/toast-provider';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useAsyncAction } from '@/hooks/use-async-action';
 export function useTeamAccounts() {
     const workspace = useLabeling();
@@ -14,6 +15,8 @@ export function useTeamAccounts() {
     const [accounts, setAccounts] = useState<ManagedAccount[]>([]),
         [loading, setLoading] = useState(true),
         [selected, setSelected] = useState<ManagedAccount | null>(null);
+    // While the revoke dialog is open it shows the error itself.
+    useErrorToast(selected ? undefined : action.error);
     useFocusEffect(
         useCallback(() => {
             let active = true;

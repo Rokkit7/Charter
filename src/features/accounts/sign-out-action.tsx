@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Button } from '@/components/labeling/controls';
 import { ConfirmationDialog } from '@/components/feedback/confirmation-dialog';
 import { copy } from '@/content/en';
+import { ActionRow } from '@/components/lists/action-list';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useLabeling } from '@/providers/labeling-provider';
 export function SignOutAction() {
@@ -19,9 +19,14 @@ export function SignOutAction() {
         });
     return (
         <>
-            <Button tone="red" disabled={workspace.busy || busy} onPress={open}>
-                {copy.signOut}
-            </Button>
+            <ActionRow
+                icon="signOut"
+                title={copy.signOut}
+                description={copy.signOutHint}
+                destructive
+                disabled={workspace.busy || busy}
+                onPress={open}
+            />
             {confirming && (
                 <ConfirmationDialog
                     title={copy.signOutTitle}

@@ -34,7 +34,6 @@ function PasswordChangeForm() {
                 </Button>
             </View>
             {form.busy && <LoadingState label={copy.savingAccount} compact />}
-            {!!form.error && <AccountNote error>{form.error}</AccountNote>}
         </AccountSection>
     );
 }

@@ -53,7 +53,6 @@ function CreateAccountForm() {
                 </Button>
             </View>
             {form.busy && <LoadingState label={copy.creatingAccount} compact />}
-            {!!form.error && <AccountNote error>{form.error}</AccountNote>}
         </AccountSection>
     );
 }

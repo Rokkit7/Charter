@@ -5,11 +5,13 @@ import { routes } from '@/config/app';
 import { copy } from '@/content/en';
 import { useLabeling } from '@/providers/labeling-provider';
 import { useToast } from '@/providers/toast-provider';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useAsyncAction } from '@/hooks/use-async-action';
 export function useCreateAccount() {
     const workspace = useLabeling();
     const { show } = useToast();
     const action = useAsyncAction(workspace.busy);
+    useErrorToast(action.error);
     const [email, setEmail] = useState(''),
         [password, setPassword] = useState(''),
         [role, setRole] = useState<'admin' | 'labeler'>('labeler');

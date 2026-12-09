@@ -1,38 +1,49 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { ManagedAccount } from '@/domain/accounts';
-import { Button } from '@/components/labeling/controls';
 import { copy } from '@/content/en';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './account-screen.styles';
-import { AccountNote } from './account-section';
+import { AccountAvatar, RoleBadge, StatusBadge } from './account-identity';
 export function TeamAccountRow({
     person,
     ownId,
     disabled,
-    divider,
     onRevoke,
 }: {
     person: ManagedAccount;
     ownId?: string;
     disabled: boolean;
-    divider: boolean;
     onRevoke: (person: ManagedAccount) => void;
 }) {
     const styles = useThemedStyles(createStyles);
+    const canRevoke = person.active && person.id !== ownId;
     return (
-        <View style={[styles.person, divider && styles.personDivider]}>
-            <Text style={styles.identity}>
-                {person.email}
-                {person.id === ownId ? copy.currentAccountSuffix : ''}
-            </Text>
-            <AccountNote>{copy.accountStatus(person.role, person.active)}</AccountNote>
-            {person.active && person.id !== ownId && (
-                <View style={styles.row}>
-                    <Button tone="red" disabled={disabled} onPress={() => onRevoke(person)}>
-                        {copy.revokeAccessFor}
-                        {person.email}
-                    </Button>
+        <View style={[styles.member, !person.active && styles.memberRevoked]}>
+            <AccountAvatar email={person.email} size={44} />
+            <View style={styles.memberText}>
+                <Text numberOfLines={1} style={styles.memberEmail}>
+                    {person.email}
+                    {person.id === ownId ? copy.currentAccountSuffix : ''}
+                </Text>
+                <View style={styles.badges}>
+                    <RoleBadge role={person.role} />
+                    <StatusBadge active={person.active} />
                 </View>
+            </View>
+            {canRevoke && (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${copy.revokeAccessFor}${person.email}`}
+                    disabled={disabled}
+                    onPress={() => onRevoke(person)}
+                    style={({ pressed }) => [
+                        styles.revoke,
+                        disabled && styles.actionDisabled,
+                        pressed && styles.actionPressed,
+                    ]}
+                >
+                    <Text style={styles.revokeText}>{copy.revoke}</Text>
+                </Pressable>
             )}
         </View>
     );
