@@ -1,30 +1,36 @@
 import { storageKeys } from '@/config/app';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { PropsWithChildren } from 'react';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useThemeDocument } from '@/hooks/use-theme-document';
 import { darkColors, lightColors } from '@/constants/palette';
+import { applyAccent, defaultAccent, isAccentId, type AccentId } from '@/constants/accents';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-const KEY = storageKeys.appearance;
+const isThemeMode = (value: string | null): value is ThemeMode =>
+    value === 'light' || value === 'dark' || value === 'system';
 
-function useThemeStore() {
-    const system = useColorScheme();
-    const [mode, setMode] = useState<ThemeMode>('system');
+/** A single stored preference that is loaded once and saved one write at a time. */
+function usePersistedChoice<T extends string>(
+    key: string,
+    initial: T,
+    isValid: (value: string | null) => value is T,
+    messages: { load: string; save: string },
+) {
+    const [value, setValue] = useState<T>(initial);
     const [ready, setReady] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const lock = useRef(false);
     useEffect(() => {
         let active = true;
-        AsyncStorage.getItem(KEY)
-            .then((value) => {
-                if (active && (value === 'light' || value === 'dark' || value === 'system'))
-                    setMode(value);
+        AsyncStorage.getItem(key)
+            .then((stored) => {
+                if (active && isValid(stored)) setValue(stored);
             })
             .catch(() => {
-                if (active) setError('Could not load appearance preference.');
+                if (active) setError(messages.load);
             })
             .finally(() => {
                 if (active) setReady(true);
@@ -32,26 +38,69 @@ function useThemeStore() {
         return () => {
             active = false;
         };
-    }, []);
-    const setAppearance = async (next: ThemeMode) => {
+        // The validator and messages are module constants at every call site.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key]);
+    const choose = async (next: T) => {
         if (!ready || lock.current) return;
         lock.current = true;
         setSaving(true);
         setError('');
         try {
-            await AsyncStorage.setItem(KEY, next);
-            setMode(next);
+            await AsyncStorage.setItem(key, next);
+            setValue(next);
         } catch {
-            setError('Could not save appearance. Try selecting it again.');
+            setError(messages.save);
         } finally {
             lock.current = false;
             setSaving(false);
         }
     };
+    return { value, ready, saving, error, choose };
+}
+
+const appearanceMessages = {
+    load: 'Could not load appearance preference.',
+    save: 'Could not save appearance. Try selecting it again.',
+};
+const accentMessages = {
+    load: 'Could not load accent color.',
+    save: 'Could not save accent color. Try selecting it again.',
+};
+
+function useThemeStore() {
+    const system = useColorScheme();
+    const appearance = usePersistedChoice<ThemeMode>(
+        storageKeys.appearance,
+        'system',
+        isThemeMode,
+        appearanceMessages,
+    );
+    const accent = usePersistedChoice<AccentId>(
+        storageKeys.accent,
+        defaultAccent,
+        isAccentId,
+        accentMessages,
+    );
+    const mode = appearance.value;
     const dark = mode === 'dark' || (mode === 'system' && system === 'dark');
-    const colors = dark ? darkColors : lightColors;
+    const colors = useMemo(
+        () => applyAccent(dark ? darkColors : lightColors, accent.value, dark),
+        [dark, accent.value],
+    );
     useThemeDocument(colors.background, dark);
-    return { mode, dark, colors, ready, saving, error, setAppearance };
+    return {
+        mode,
+        dark,
+        colors,
+        ready: appearance.ready && accent.ready,
+        saving: appearance.saving || accent.saving,
+        error: appearance.error,
+        setAppearance: appearance.choose,
+        accent: accent.value,
+        accentError: accent.error,
+        setAccent: accent.choose,
+    };
 }
 
 const ThemeContext = createContext<ReturnType<typeof useThemeStore> | null>(null);
