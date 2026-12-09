@@ -2,7 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { View } from 'react-native';
 import { useTheme } from '@/providers/theme-provider';
 
-// Native route transitions are handled by Expo Router's native stack.
+// Route transitions are animated by the stack navigator (see app-stack).
 export function ScreenTransition({ children }: PropsWithChildren) {
     const { colors } = useTheme();
     return (

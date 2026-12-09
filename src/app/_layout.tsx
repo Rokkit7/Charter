@@ -1,11 +1,7 @@
 import { LoadingState } from '@/components/feedback/loading-state';
+import { AppStack as Stack } from '@/components/layout/app-stack';
 import { copy } from '@/content/en';
-import {
-    DarkTheme,
-    DefaultTheme,
-    Stack,
-    ThemeProvider as NavigationThemeProvider,
-} from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -46,14 +42,16 @@ function Navigation() {
                     <Stack
                         screenOptions={{
                             headerShown: false,
-                            animation: reduced ? 'none' : 'fade',
-                            animationDuration: 220,
+                            animation: reduced ? 'none' : 'slide_from_right',
+                            animationDuration: 300,
                             contentStyle: { backgroundColor: colors.background },
                         }}
                     >
                         <Stack.Protected guard={allowed}>
                             <Stack.Screen name="index" />
                             <Stack.Screen name="settings" />
+                            <Stack.Screen name="labels" />
+                            <Stack.Screen name="appearance" />
                         </Stack.Protected>
                         <Stack.Protected guard={access === 'authenticated'}>
                             <Stack.Screen name="account" />
