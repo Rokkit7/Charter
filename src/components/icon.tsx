@@ -15,6 +15,18 @@ import System from 'lucide-react-native/icons/monitor';
 import Settings from 'lucide-react-native/icons/settings';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Key from 'lucide-react-native/icons/key-round';
+import Users from 'lucide-react-native/icons/users';
+import LogOut from 'lucide-react-native/icons/log-out';
+import ListChecks from 'lucide-react-native/icons/list-checks';
+import Palette from 'lucide-react-native/icons/palette';
+import Sort from 'lucide-react-native/icons/arrow-up-down';
+import Eye from 'lucide-react-native/icons/eye';
+import EyeOff from 'lucide-react-native/icons/eye-off';
+import Search from 'lucide-react-native/icons/search';
+import ExpandAll from 'lucide-react-native/icons/chevrons-up-down';
+import CollapseAll from 'lucide-react-native/icons/chevrons-down-up';
+import Refresh from 'lucide-react-native/icons/refresh-cw';
 
 const icons = {
     close: Close,
@@ -34,6 +46,18 @@ const icons = {
     settings: Settings,
     chevronDown: ChevronDown,
     chevronRight: ChevronRight,
+    key: Key,
+    users: Users,
+    signOut: LogOut,
+    labels: ListChecks,
+    palette: Palette,
+    sort: Sort,
+    eye: Eye,
+    eyeOff: EyeOff,
+    search: Search,
+    expandAll: ExpandAll,
+    collapseAll: CollapseAll,
+    refresh: Refresh,
 } as const;
 export type IconName = keyof typeof icons;
 export function Icon({

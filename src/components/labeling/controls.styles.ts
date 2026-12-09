@@ -23,6 +23,7 @@ export const createStyles = (colors: ThemeColors) =>
         },
         iconAction: { alignItems: 'center', gap: 5 },
         iconLabel: { color: colors.ink, fontSize: 10, fontWeight: '600', textAlign: 'center' },
+        bare: { backgroundColor: 'transparent', borderWidth: 0 },
         primary: { backgroundColor: colors.primary, borderColor: colors.primary },
         secondary: { backgroundColor: colors.lavender, borderColor: colors.line },
         quiet: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },

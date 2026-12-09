@@ -13,12 +13,16 @@ export const storageKeys = {
     demo: 'charter:demo:v1',
     connection: 'charter:connection',
     appearance: 'charter:appearance',
+    accent: 'charter:accent',
     lastLogin: 'charter:last-login',
+    knownServers: 'charter:servers',
 } as const;
 
 export const routes = {
     labeling: '/',
     settings: '/settings',
+    labels: '/labels',
+    appearance: '/appearance',
     signIn: '/sign-in',
     account: '/account',
     password: '/account-password',

@@ -12,7 +12,7 @@ import { SparkBurst } from './spark-burst';
 
 type Tone = 'primary' | 'secondary' | 'quiet' | 'green' | 'red' | 'gold';
 
-function iconInk(tone: Tone, colors: ThemeColors) {
+function iconInk(tone: Tone | 'bare', colors: ThemeColors) {
     const tones = {
         primary: colors.onPrimary,
         green: colors.green,
@@ -20,6 +20,7 @@ function iconInk(tone: Tone, colors: ThemeColors) {
         gold: colors.gold,
         quiet: colors.primaryDark,
         secondary: colors.primaryDark,
+        bare: colors.ink,
     };
     return tones[tone];
 }
@@ -38,7 +39,8 @@ export function IconButton({
     label: string;
     onPress: () => void;
     disabled?: boolean;
-    tone?: Tone;
+    /** `bare` is just the icon: no fill and no outline. */
+    tone?: Tone | 'bare';
     size?: number;
     celebration?: number;
     showLabel?: boolean;
