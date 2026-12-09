@@ -6,6 +6,7 @@ import { usePitfallMotion } from './use-pitfall-motion';
 export function usePitfallSheet(taxonomy: Taxonomy, onClose: () => void) {
     const { decide, interactionBlocked, current } = useLabeling();
     const [selected, setSelected] = useState<string[]>([]);
+    const [viewSelected, setViewSelected] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const blocked = interactionBlocked || submitting;
     const motion = usePitfallMotion(blocked, onClose);
@@ -22,6 +23,20 @@ export function usePitfallSheet(taxonomy: Taxonomy, onClose: () => void) {
             setSubmitting(false);
         }
     };
-    return { taxonomy, blocked, busy: submitting, current, selected, motion, toggle, submit };
+    // Removing the last pick leaves nothing to show, so the view switches itself off.
+    const filtering = viewSelected && selected.length > 0;
+    const toggleView = () => setViewSelected((on) => !on);
+    return {
+        filtering,
+        toggleView,
+        taxonomy,
+        blocked,
+        busy: submitting,
+        current,
+        selected,
+        motion,
+        toggle,
+        submit,
+    };
 }
 export type PitfallSheetModel = ReturnType<typeof usePitfallSheet>;

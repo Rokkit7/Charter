@@ -1,9 +1,9 @@
 import { Image } from 'expo-image';
-import { Animated, Text, View } from 'react-native';
+import { Animated, View } from 'react-native';
 import { copy } from '@/content/en';
 import type { DisplayImage } from '@/application/display-image';
 import { useThemedStyles } from '@/ui/use-themed-styles';
-import { Button, IconButton, SaveFeedback } from '../labeling/controls';
+import { Button, SaveFeedback } from '../labeling/controls';
 import { createStyles } from './pitfall-sheet.styles';
 import type { PitfallSheetModel } from './use-pitfall-sheet';
 type ContentProps = { model: PitfallSheetModel };
@@ -35,7 +35,6 @@ export function PitfallPreview({
 export function PitfallHeader({ model }: ContentProps) {
     const styles = useThemedStyles(createStyles);
     const {
-        taxonomy,
         blocked,
         motion: { pan, close, snap },
     } = model;
@@ -64,21 +63,6 @@ export function PitfallHeader({ model }: ContentProps) {
             <View style={styles.handleTouch}>
                 <View style={styles.handle} />
             </View>
-            <View style={styles.titleRow}>
-                <View style={styles.titleText}>
-                    <Text accessibilityRole="header" style={styles.title}>
-                        {copy.pitfalls}
-                    </Text>
-                    <Text style={styles.subtitle}>{taxonomy.name}</Text>
-                </View>
-                <IconButton
-                    label={copy.closePitfalls}
-                    icon="close"
-                    size={44}
-                    disabled={blocked}
-                    onPress={close}
-                />
-            </View>
         </View>
     );
 }
@@ -88,15 +72,23 @@ export function PitfallActions({ model }: ContentProps) {
         <>
             <SaveFeedback />
             <View style={styles.actions}>
-                <Button tone="quiet" disabled={model.blocked} onPress={model.motion.close}>
-                    {copy.cancel}
-                </Button>
-                <Button
-                    disabled={!model.selected.length || model.blocked}
-                    onPress={() => void model.submit()}
-                >
-                    {model.busy ? copy.saving : copy.submitPitfalls(model.selected.length)}
-                </Button>
+                {model.filtering ? (
+                    <>
+                        <Button tone="quiet" disabled={model.blocked} onPress={model.toggleView}>
+                            {copy.editPitfallSelection}
+                        </Button>
+                        <Button disabled={model.blocked} onPress={() => void model.submit()}>
+                            {model.busy ? copy.saving : copy.submitPitfalls(model.selected.length)}
+                        </Button>
+                    </>
+                ) : (
+                    <Button
+                        disabled={!model.selected.length || model.blocked}
+                        onPress={model.toggleView}
+                    >
+                        {copy.viewSelectedPitfalls(model.selected.length)}
+                    </Button>
+                )}
             </View>
         </>
     );

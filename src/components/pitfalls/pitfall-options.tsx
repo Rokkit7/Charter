@@ -4,7 +4,7 @@ import { copy } from '@/content/en';
 import type { Pitfall } from '@/domain/taxonomy';
 import { useTheme } from '@/providers/theme-provider';
 import { useThemedStyles } from '@/ui/use-themed-styles';
-import { Button } from '../labeling/controls';
+import { IconButton } from '../labeling/controls';
 import { FormField } from '../forms/form-field';
 import { Icon } from '../icon';
 import { createStyles } from './pitfall-sheet.styles';
@@ -22,6 +22,15 @@ function groupByCategory(entries: Pitfall[]): Category[] {
     return Array.from(groups, ([name, entries]) => ({ name, entries }));
 }
 
+function onlySelected(categories: Category[], selected: string[]) {
+    return categories
+        .map((category) => ({
+            ...category,
+            entries: category.entries.filter((entry) => selected.includes(entry.id)),
+        }))
+        .filter((category) => category.entries.length > 0);
+}
+
 function matchingCategories(categories: Category[], query: string) {
     const term = query.trim().toLowerCase();
     if (!term) return categories;
@@ -37,39 +46,6 @@ function matchingCategories(categories: Category[], query: string) {
                   },
         )
         .filter((category) => category.entries.length > 0);
-}
-
-export function SelectedPitfalls({ model }: { model: PitfallSheetModel }) {
-    const styles = useThemedStyles(createStyles);
-    const { colors } = useTheme();
-    const { selected, taxonomy, blocked, toggle } = model;
-    if (!selected.length) return null;
-    return (
-        <ScrollView
-            horizontal
-            style={styles.selection}
-            contentContainerStyle={styles.chips}
-            keyboardShouldPersistTaps="handled"
-        >
-            {taxonomy.entries
-                .filter((entry) => selected.includes(entry.id))
-                .map((entry) => (
-                    <Pressable
-                        key={entry.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={copy.removePitfall(entry.label)}
-                        disabled={blocked}
-                        onPress={() => toggle(entry.id)}
-                        style={styles.chip}
-                    >
-                        <Text numberOfLines={1} style={styles.chipText}>
-                            {entry.label}
-                        </Text>
-                        <Icon name="close" color={colors.ink} size={16} />
-                    </Pressable>
-                ))}
-        </ScrollView>
-    );
 }
 
 function PitfallOption({
@@ -151,13 +127,18 @@ function PitfallCategory({
 
 export function PitfallOptions({ model }: { model: PitfallSheetModel }) {
     const styles = useThemedStyles(createStyles);
-    const { entries } = model.taxonomy;
+    const { colors } = useTheme();
+    const { taxonomy } = model;
+    const { entries } = taxonomy;
     const categories = useMemo(() => groupByCategory(entries), [entries]);
     const [query, setQuery] = useState('');
     const [expanded, setExpanded] = useState<string[]>([]);
     const list = useRef<ComponentRef<typeof ScrollView>>(null);
-    const visible = matchingCategories(categories, query);
-    const allExpanded = visible.length > 0 && visible.every(({ name }) => expanded.includes(name));
+    const { filtering } = model;
+    const searched = matchingCategories(categories, query);
+    const visible = filtering ? onlySelected(searched, model.selected) : searched;
+    const allExpanded =
+        filtering || (visible.length > 0 && visible.every(({ name }) => expanded.includes(name)));
 
     const search = (text: string) => {
         setQuery(text);
@@ -174,29 +155,37 @@ export function PitfallOptions({ model }: { model: PitfallSheetModel }) {
 
     return (
         <>
-            <View style={styles.catalogToolbar}>
-                <FormField
-                    style={styles.catalogSearch}
-                    accessibilityLabel={copy.searchPitfallsLabel}
-                    placeholder={copy.searchPitfalls}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    enterKeyHint="search"
-                    editable={!model.blocked}
-                    value={query}
-                    onChangeText={search}
-                />
-                <View style={styles.catalogToggle}>
-                    <Button
-                        tone="quiet"
-                        disabled={model.blocked || !visible.length}
-                        onPress={() =>
-                            setExpanded(allExpanded ? [] : visible.map(({ name }) => name))
-                        }
-                    >
-                        {allExpanded ? copy.collapseAllCategories : copy.expandAllCategories}
-                    </Button>
+            <View style={styles.toolbar}>
+                <View style={styles.searchBox}>
+                    <View pointerEvents="none" style={styles.searchIcon}>
+                        <Icon name="search" color={colors.muted} size={18} />
+                    </View>
+                    <FormField
+                        style={styles.searchInput}
+                        accessibilityLabel={copy.searchPitfallsLabel}
+                        placeholder={copy.searchPitfalls}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        enterKeyHint="search"
+                        editable={!model.blocked}
+                        value={query}
+                        onChangeText={search}
+                    />
                 </View>
+                <IconButton
+                    label={allExpanded ? copy.collapseAllCategories : copy.expandAllCategories}
+                    icon={allExpanded ? 'collapseAll' : 'expandAll'}
+                    size={44}
+                    disabled={model.blocked || !visible.length || filtering}
+                    onPress={() => setExpanded(allExpanded ? [] : visible.map(({ name }) => name))}
+                />
+                <IconButton
+                    label={copy.closePitfalls}
+                    icon="close"
+                    size={44}
+                    disabled={model.blocked}
+                    onPress={model.motion.close}
+                />
             </View>
             <ScrollView
                 ref={list}
@@ -213,7 +202,7 @@ export function PitfallOptions({ model }: { model: PitfallSheetModel }) {
                     <PitfallCategory
                         key={category.name}
                         category={category}
-                        expanded={expanded.includes(category.name)}
+                        expanded={filtering || expanded.includes(category.name)}
                         onPress={() => toggleCategory(category.name)}
                         model={model}
                     />

@@ -14,7 +14,7 @@ import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './pitfall-sheet.styles';
 import { usePitfallSheet } from './use-pitfall-sheet';
 import { PitfallActions, PitfallHeader, PitfallPreview } from './pitfall-sheet-content';
-import { PitfallOptions, SelectedPitfalls } from './pitfall-options';
+import { PitfallOptions } from './pitfall-options';
 
 export function PitfallSheet({
     taxonomy,
@@ -63,7 +63,6 @@ export function PitfallSheet({
                     >
                         <PitfallHeader model={model} />
                         <PitfallOptions model={model} />
-                        <SelectedPitfalls model={model} />
                         <PitfallActions model={model} />
                     </Animated.View>
                 </KeyboardAvoidingView>
