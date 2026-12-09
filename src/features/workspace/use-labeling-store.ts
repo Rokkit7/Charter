@@ -15,7 +15,13 @@ import {
 } from '@/infrastructure/workspace/workspace-session';
 import { appConfig } from '@/config/app';
 import type { Label } from '@/domain/labeling';
-import { initialState, openImages, orderReviewQueue } from '@/domain/labeling';
+import {
+    initialState,
+    openImages,
+    orderReviewQueue,
+    rereviewImages,
+    rereviewProgress,
+} from '@/domain/labeling';
 import { useToast } from '@/providers/toast-provider';
 import {
     buildDecision,
@@ -45,6 +51,8 @@ const accessFor = (gateway: WorkspaceGateway): Access =>
 const identityOf = (snapshot: WorkspaceData) =>
     `${snapshot.account?.id ?? 'local'}:${snapshot.dataset?.id ?? 'unassigned'}`;
 
+export type QueueMode = 'new' | 'rereview';
+
 export function useLabelingStore() {
     const [data, setData] = useState<WorkspaceData>(empty);
     const [ready, setReady] = useState(false);
@@ -59,6 +67,7 @@ export function useLabelingStore() {
     const [skipped, setSkipped] = useState<string[]>([]);
     const [deferred, setDeferred] = useState<string[]>([]);
     const [focusId, setFocusId] = useState<string | null>(null);
+    const [requestedQueue, setQueueMode] = useState<QueueMode>('new');
     const [saving, setSaving] = useState(false);
     const gateway = useRef<WorkspaceGateway | null>(null);
     const identity = useRef('');
@@ -295,7 +304,14 @@ export function useLabelingStore() {
     // --- What the screen is showing -----------------------------------------------------
 
     const { state, images } = data;
-    const orderedQueue = orderReviewQueue(openImages(images, state, skipped), deferred, focusId);
+    // An emptied re-review queue has nothing left to show, so the screen returns to new charts.
+    const queueMode: QueueMode =
+        requestedQueue === 'rereview' && state.rereview.length ? 'rereview' : 'new';
+    const reviewable =
+        queueMode === 'rereview'
+            ? rereviewImages(images, state, skipped)
+            : openImages(images, state, skipped);
+    const orderedQueue = orderReviewQueue(reviewable, deferred, focusId);
     const current = orderedQueue[0];
     const taxonomy = data.taxonomies.find((t) => t.id === state.activeTaxonomy)!;
     const blocked = busy || saving || !!error || !ready || authRequired;
@@ -324,13 +340,42 @@ export function useLabelingStore() {
     };
 
     const undo = async () => {
-        if (interactionBlocked || !state.decisions.length) return false;
+        const last = state.decisions.at(-1);
+        if (interactionBlocked || !last) return false;
+        // Undoing an answered re-review puts the chart back in that queue, so follow it there.
+        if (last.rereview) setQueueMode('rereview');
         void enqueue(
             { type: 'undo', operation_id: newOperationId(), expected_revision: data.revision },
             copy.lastDecisionUndone,
-            state.decisions.at(-1)!.image_id,
+            last.image_id,
             true,
         );
+        return true;
+    };
+
+    /** Sends decided charts back to the re-review queue; one notice covers the whole batch. */
+    const revert = async (imageIds: string[]) => {
+        const decided = new Set(state.decisions.map((decision) => decision.image_id));
+        const reverting = imageIds.filter((id) => decided.has(id));
+        if (interactionBlocked || !reverting.length) return false;
+        const message =
+            reverting.length === 1
+                ? copy.sentBackForReReview
+                : copy.sentManyBackForReReview(reverting.length);
+        reverting.forEach((imageId, index) => {
+            const last = index === reverting.length - 1;
+            void enqueue(
+                {
+                    type: 'revert',
+                    image_id: imageId,
+                    operation_id: newOperationId(),
+                    expected_revision: data.revision,
+                },
+                last ? message : null,
+                undefined,
+                true,
+            );
+        });
         return true;
     };
 
@@ -487,8 +532,13 @@ export function useLabelingStore() {
         blocked,
         interactionBlocked,
         skipped,
+        queueMode,
+        setQueueMode,
+        rereviewCount: state.rereview.length,
+        rereviewProgress: rereviewProgress(state),
         decide,
         undo,
+        revert,
         retry,
         changeTaxonomy,
         connect,

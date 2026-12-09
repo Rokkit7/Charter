@@ -5,13 +5,8 @@ import { images } from '@/data/images';
 import { taxonomies } from '@/data/taxonomies';
 import type { WorkspaceCommand } from '@/domain/workspace';
 import { validateWorkspaceState } from '@/domain/workspace-validation';
-import {
-    exportManifest,
-    initialState,
-    parseSavedState,
-    recordDecision,
-    undoDecision,
-} from '@/domain/labeling';
+import { applyCommandToState } from '@/domain/workspace';
+import { exportManifest, initialState, parseSavedState } from '@/domain/labeling';
 
 // Preserve the original demo key/format so this refactor does not discard existing work.
 const KEY = storageKeys.demo;
@@ -52,15 +47,7 @@ export class LocalWorkspace implements WorkspaceGateway {
 
     async execute(command: WorkspaceCommand) {
         if (this.operations.has(command.operation_id)) return this.data;
-        const state =
-            command.type === 'decision'
-                ? recordDecision(this.data.state, command.decision)
-                : command.type === 'undo'
-                  ? undoDecision(this.data.state)
-                  : {
-                        ...this.data.state,
-                        activeTaxonomy: command.taxonomy_id,
-                    };
+        const state = applyCommandToState(this.data.state, command);
         validateWorkspaceState(state, images, taxonomies);
         await AsyncStorage.setItem(KEY, JSON.stringify(state));
         this.operations.add(command.operation_id);

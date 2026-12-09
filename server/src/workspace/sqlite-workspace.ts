@@ -29,12 +29,18 @@ export class SqliteWorkspaceRepository implements WorkspaceRepository {
                 dataset: null,
                 taxonomies,
                 revision: 0,
-                state: { version: 1, activeTaxonomy: preference.taxonomy_id, decisions: [] },
+                state: {
+                    version: 1,
+                    activeTaxonomy: preference.taxonomy_id,
+                    decisions: [],
+                    rereview: [],
+                },
                 images: [],
             };
         const revision = this.db.prepare(sql.workspaceRevision).get(account.id, dataset.id) as
             | {
                   revision: number;
+                  rereview_json: string;
               }
             | undefined;
         const images = this.db.prepare(sql.datasetImages).all(dataset.id) as {
@@ -53,6 +59,7 @@ export class SqliteWorkspaceRepository implements WorkspaceRepository {
                 version: 1,
                 activeTaxonomy: preference.taxonomy_id,
                 decisions: labels.map((row) => JSON.parse(row.decision_json) as Decision),
+                rereview: JSON.parse(revision?.rereview_json ?? '[]') as string[],
             },
             images: images.map((image) => ({
                 ...image,
@@ -97,6 +104,14 @@ export class SqliteWorkspaceRepository implements WorkspaceRepository {
 
     undo(accountId: string, datasetId: string) {
         this.db.prepare(sql.undoDecision).run(accountId, datasetId, accountId, datasetId);
+    }
+
+    deleteDecision(accountId: string, datasetId: string, imageId: string) {
+        this.db.prepare(sql.deleteDecision).run(accountId, datasetId, imageId);
+    }
+
+    setRereview(accountId: string, datasetId: string, imageIds: string[]) {
+        this.db.prepare(sql.setRereview).run(accountId, datasetId, JSON.stringify(imageIds));
     }
 
     setTaxonomy(accountId: string, taxonomyId: string) {

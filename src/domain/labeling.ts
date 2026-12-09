@@ -11,15 +11,26 @@ export type Decision = {
     pitfall_ids: string[];
     operation_id: string;
     updated_at: string;
+    /** Set when the decision answered a re-review, so undo can send the image back to that queue. */
+    rereview?: boolean;
 };
-export type LabelingState = { version: 1; activeTaxonomy: string; decisions: Decision[] };
+export type LabelingState = {
+    version: 1;
+    activeTaxonomy: string;
+    decisions: Decision[];
+    /** Images whose decision was reverted and that wait for another look, oldest first. */
+    rereview: string[];
+};
 export const initialState: LabelingState = {
     version: 1,
     activeTaxonomy: defaultTaxonomyId,
     decisions: [],
+    rereview: [],
 };
 
 export function validateDecision(decision: Decision) {
+    if (decision.rereview !== undefined && typeof decision.rereview !== 'boolean')
+        throw new Error('Invalid re-review flag.');
     if (!['chart', 'no_chart'].includes(decision.label)) throw new Error('Invalid label.');
     if (decision.high_quality && decision.label !== 'chart')
         throw new Error('Only charts can be high quality.');
@@ -38,22 +49,48 @@ export function validateDecision(decision: Decision) {
     }
 }
 
+const withoutRereviewFlag = ({ rereview: _flag, ...decision }: Decision): Decision => decision;
+
 export function recordDecision(state: LabelingState, decision: Decision): LabelingState {
     validateDecision(decision);
     const existing = state.decisions.find((d) => d.operation_id === decision.operation_id);
     if (existing) {
-        if (JSON.stringify(existing) !== JSON.stringify(decision))
+        if (JSON.stringify(withoutRereviewFlag(existing)) !== JSON.stringify(decision))
             throw new Error('Operation ID already used.');
         return state;
     }
+    const answersRereview = state.rereview.includes(decision.image_id);
     return {
         ...state,
-        decisions: [...state.decisions.filter((d) => d.image_id !== decision.image_id), decision],
+        rereview: state.rereview.filter((id) => id !== decision.image_id),
+        decisions: [
+            ...state.decisions.filter((d) => d.image_id !== decision.image_id),
+            answersRereview ? { ...decision, rereview: true } : decision,
+        ],
     };
 }
 
 export function undoDecision(state: LabelingState): LabelingState {
-    return { ...state, decisions: state.decisions.slice(0, -1) };
+    const last = state.decisions.at(-1);
+    if (!last) return state;
+    return {
+        ...state,
+        decisions: state.decisions.slice(0, -1),
+        rereview: last.rereview
+            ? [last.image_id, ...state.rereview.filter((id) => id !== last.image_id)]
+            : state.rereview,
+    };
+}
+
+/** Withdraws a decision and queues its image for another look. */
+export function revertDecision(state: LabelingState, imageId: string): LabelingState {
+    if (!state.decisions.some((d) => d.image_id === imageId))
+        throw new Error('No decision to revert.');
+    return {
+        ...state,
+        decisions: state.decisions.filter((d) => d.image_id !== imageId),
+        rereview: [...state.rereview.filter((id) => id !== imageId), imageId],
+    };
 }
 
 export function openImages<T extends ImageRecord>(
@@ -61,8 +98,31 @@ export function openImages<T extends ImageRecord>(
     state: LabelingState,
     skipped: string[] = [],
 ): T[] {
-    const closed = new Set([...state.decisions.map((d) => d.image_id), ...skipped]);
+    const closed = new Set([
+        ...state.decisions.map((d) => d.image_id),
+        ...state.rereview,
+        ...skipped,
+    ]);
     return images.filter((image) => !closed.has(image.id));
+}
+
+/** Images waiting for another look, in the order they were sent back. */
+export function rereviewImages<T extends ImageRecord>(
+    images: T[],
+    state: LabelingState,
+    skipped: string[] = [],
+): T[] {
+    const byId = new Map(images.map((image) => [image.id, image]));
+    return state.rereview.flatMap((id) => {
+        const image = byId.get(id);
+        return image && !skipped.includes(id) ? [image] : [];
+    });
+}
+
+/** How far through the re-review queue the reviewer is: answered out of everything sent back. */
+export function rereviewProgress(state: LabelingState) {
+    const answered = state.decisions.filter((d) => d.rereview).length;
+    return { answered, total: answered + state.rereview.length };
 }
 
 /** Orders open images: deferred ones go last (in deferral order); a focused image goes first. */
@@ -132,5 +192,14 @@ export function parseSavedState(raw: string): LabelingState {
         imageIds.add(d.image_id);
         operationIds.add(d.operation_id);
     }
-    return value;
+    // Progress saved before the re-review queue existed has no list.
+    const rereview: unknown = value.rereview ?? [];
+    if (
+        !Array.isArray(rereview) ||
+        !rereview.every((id) => typeof id === 'string') ||
+        new Set(rereview).size !== rereview.length ||
+        rereview.some((id) => imageIds.has(id))
+    )
+        throw new Error('Invalid re-review queue.');
+    return { ...value, rereview };
 }

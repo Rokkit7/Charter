@@ -83,7 +83,7 @@ SELECT id,name,revision FROM datasets WHERE active=1
 SELECT taxonomy_id FROM accounts WHERE id=?
 
 -- name: workspaceRevision
-SELECT revision FROM workspace_revisions WHERE account_id=? AND dataset_id=?
+SELECT revision,rereview_json FROM workspace_revisions WHERE account_id=? AND dataset_id=?
 
 -- name: datasetImages
 SELECT id,file_name FROM images WHERE dataset_id=? ORDER BY sort_order,id
@@ -100,11 +100,17 @@ INSERT INTO operations VALUES(?,?,?,?)
 -- name: undoDecision
 DELETE FROM labels WHERE account_id=? AND dataset_id=? AND image_id=(SELECT image_id FROM labels WHERE account_id=? AND dataset_id=? ORDER BY sequence DESC LIMIT 1)
 
+-- name: deleteDecision
+DELETE FROM labels WHERE account_id=? AND dataset_id=? AND image_id=?
+
+-- name: setRereview
+INSERT INTO workspace_revisions(account_id,dataset_id,rereview_json) VALUES(?,?,?) ON CONFLICT(account_id,dataset_id) DO UPDATE SET rereview_json=excluded.rereview_json
+
 -- name: setTaxonomy
 UPDATE accounts SET taxonomy_id=? WHERE id=?
 
 -- name: advanceRevision
-INSERT INTO workspace_revisions VALUES(?,?,1) ON CONFLICT(account_id,dataset_id) DO UPDATE SET revision=revision+1
+INSERT INTO workspace_revisions(account_id,dataset_id,revision) VALUES(?,?,1) ON CONFLICT(account_id,dataset_id) DO UPDATE SET revision=revision+1
 
 -- name: imageById
 SELECT * FROM images WHERE id=?

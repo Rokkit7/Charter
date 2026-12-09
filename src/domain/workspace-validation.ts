@@ -11,6 +11,7 @@ export function validateWorkspaceState(
 ) {
     if (
         !taxonomies.some((t) => t.id === state.activeTaxonomy) ||
+        state.rereview.some((id) => !images.some((i) => i.id === id)) ||
         state.decisions.some(
             (d) =>
                 !images.some((i) => i.id === d.image_id) ||

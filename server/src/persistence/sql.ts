@@ -37,6 +37,8 @@ type QueryName =
     | 'savedOperation'
     | 'saveOperation'
     | 'undoDecision'
+    | 'deleteDecision'
+    | 'setRereview'
     | 'setTaxonomy'
     | 'advanceRevision'
     | 'imageById'

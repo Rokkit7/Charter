@@ -7,6 +7,9 @@ import {
     orderReviewQueue,
     parseSavedState,
     recordDecision,
+    rereviewImages,
+    rereviewProgress,
+    revertDecision,
     undoDecision,
 } from '../src/domain/labeling.ts';
 
@@ -144,4 +147,53 @@ test('review queue puts deferred images last and a focused image first', () => {
     assert.deepEqual(ids(orderReviewQueue(open, ['a', 'c'], null)), ['b', 'd', 'a', 'c']);
     assert.deepEqual(ids(orderReviewQueue(open, ['a'], 'c')), ['c', 'b', 'd', 'a']);
     assert.deepEqual(ids(orderReviewQueue(open, ['gone'], 'missing')), ['a', 'b', 'c', 'd']);
+});
+
+test('reverting a decision queues the image; answering it flags the decision and clears the queue', () => {
+    const decided = recordDecision(
+        recordDecision(initialState, decision()),
+        decision({ image_id: 'b', operation_id: 'op-2' }),
+    );
+    const reverted = revertDecision(decided, 'a');
+    assert.deepEqual(reverted.rereview, ['a']);
+    assert.deepEqual(
+        reverted.decisions.map((d) => d.image_id),
+        ['b'],
+    );
+    assert.deepEqual(openImages(images, reverted), [], 'a reverted image is not a new one');
+    assert.deepEqual(
+        rereviewImages(images, reverted).map((i) => i.id),
+        ['a'],
+    );
+    assert.deepEqual(rereviewProgress(reverted), { answered: 0, total: 1 });
+    const answered = recordDecision(reverted, decision({ operation_id: 'op-3' }));
+    assert.deepEqual(answered.rereview, []);
+    assert.equal(answered.decisions.at(-1).rereview, true);
+    assert.deepEqual(rereviewProgress(answered), { answered: 1, total: 1 });
+    assert.throws(() => revertDecision(initialState, 'a'), /No decision/);
+});
+
+test('undoing an answered re-review sends the image back to the queue', () => {
+    const reverted = revertDecision(recordDecision(initialState, decision()), 'a');
+    const answered = recordDecision(reverted, decision({ operation_id: 'op-3' }));
+    const undone = undoDecision(answered);
+    assert.deepEqual(undone.rereview, ['a']);
+    assert.deepEqual(undone.decisions, []);
+    const plain = undoDecision(
+        recordDecision(initialState, decision({ image_id: 'b', operation_id: 'op-4' })),
+    );
+    assert.deepEqual(plain.rereview, [], 'undoing a new decision does not queue anything');
+});
+
+test('saved progress without a re-review queue loads and inconsistent queues are rejected', () => {
+    const legacy = { version: 1, activeTaxonomy: 'lo', decisions: [decision()] };
+    assert.deepEqual(parseSavedState(JSON.stringify(legacy)).rereview, []);
+    assert.throws(
+        () => parseSavedState(JSON.stringify({ ...legacy, rereview: ['a'] })),
+        /re-review/,
+    );
+    assert.throws(
+        () => parseSavedState(JSON.stringify({ ...legacy, decisions: [], rereview: ['a', 'a'] })),
+        /re-review/,
+    );
 });

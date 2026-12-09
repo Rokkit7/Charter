@@ -241,6 +241,36 @@ test('authenticated per-account labeling, durable retries, conflict checks, priv
             (await (await call('/api/workspace', again.token)).json()).state.activeTaxonomy,
             'lo',
         );
+        const workspaceOf = async (token) => (await call('/api/workspace', token)).json();
+        const send = async (body) => (await call(endpoint, a.token, body)).json();
+        const second = command('alice-rereview-1', 3, 'no_chart');
+        await send(second);
+        const reverted = await send({
+            type: 'revert',
+            image_id: image.id,
+            operation_id: 'alice-revert-1',
+            expected_revision: 4,
+        });
+        assert.deepEqual(reverted.state.rereview, [image.id]);
+        assert.equal(reverted.state.decisions.length, 0);
+        assert.deepEqual((await workspaceOf(a.token)).state.rereview, [image.id], 'queue persists');
+        assert.deepEqual((await workspaceOf(b.token)).state.rereview, [], 'queue is per account');
+        const answered = await send(command('alice-rereview-2', 5, 'chart'));
+        assert.deepEqual(answered.state.rereview, []);
+        assert.equal(answered.state.decisions[0].rereview, true);
+        const undone = await send({
+            type: 'undo',
+            operation_id: 'alice-rereview-undo',
+            expected_revision: 6,
+        });
+        assert.deepEqual(undone.state.rereview, [image.id], 'undo returns it to the queue');
+        const missing = await call(endpoint, a.token, {
+            type: 'revert',
+            image_id: image.id,
+            operation_id: 'alice-revert-missing',
+            expected_revision: 7,
+        });
+        assert.equal(missing.status, 409, 'cannot revert an image without a decision');
         assert.equal((await call('/api/accounts')).status, 401);
         assert.equal((await call('/api/accounts', a.token)).status, 403);
         const newAccount = {

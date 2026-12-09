@@ -7,6 +7,7 @@ import type {
 } from '../../../src/domain/workspace.ts';
 import type { Decision } from '../../../src/domain/labeling.ts';
 import { exportManifest, validateDecision } from '../../../src/domain/labeling.ts';
+import { applyCommandToState } from '../../../src/domain/workspace.ts';
 import { requireValue, ServiceError } from '../errors.ts';
 
 export type StoredImage = {
@@ -32,6 +33,10 @@ export interface WorkspaceRepository {
     saveDecision(accountId: string, datasetId: string, decision: Decision, sequence: number): void;
 
     undo(accountId: string, datasetId: string): void;
+
+    deleteDecision(accountId: string, datasetId: string, imageId: string): void;
+
+    setRereview(accountId: string, datasetId: string, imageIds: string[]): void;
 
     setTaxonomy(accountId: string, taxonomyId: string): void;
 
@@ -65,6 +70,10 @@ export function parseCommand(input: unknown): WorkspaceCommand {
             : {}),
     };
     if (value.type === 'undo') return { ...base, type: 'undo' };
+    if (value.type === 'revert') {
+        requireValue(typeof value.image_id === 'string', serverCopy.invalidDecision);
+        return { ...base, type: 'revert', image_id: value.image_id };
+    }
     if (value.type === 'taxonomy') {
         requireValue(
             typeof value.taxonomy_id === 'string' &&
@@ -155,27 +164,53 @@ export class WorkspaceService {
                     'revision_conflict',
                     serverCopy.theWorkspaceChangedOnAnotherDevice,
                 );
-            if (command.type === 'decision') {
-                requireValue(
-                    snapshot.images.some((image) => image.id === command.decision.image_id),
-                    serverCopy.imageDoesNotBelongToThis,
-                );
-                this.repository.saveDecision(
-                    account.id,
-                    datasetId,
-                    {
-                        ...command.decision,
-                        updated_at: new Date().toISOString(),
-                    },
-                    snapshot.revision + 1,
-                );
-            } else if (command.type === 'taxonomy')
-                this.repository.setTaxonomy(account.id, command.taxonomy_id);
-            else this.repository.undo(account.id, datasetId);
+            this.apply(account, datasetId, snapshot, command);
             this.repository.advance(account.id, datasetId);
             this.repository.saveOperation(account.id, datasetId, command);
             return this.repository.snapshot(account);
         });
+    }
+
+    private apply(
+        account: Account,
+        datasetId: string,
+        snapshot: WorkspaceSnapshot,
+        command: WorkspaceCommand,
+    ) {
+        if (command.type === 'taxonomy') {
+            this.repository.setTaxonomy(account.id, command.taxonomy_id);
+            return;
+        }
+        if (command.type === 'decision' || command.type === 'revert') {
+            const imageId =
+                command.type === 'decision' ? command.decision.image_id : command.image_id;
+            requireValue(
+                snapshot.images.some((image) => image.id === imageId),
+                serverCopy.imageDoesNotBelongToThis,
+            );
+        }
+        let next;
+        try {
+            next = applyCommandToState(snapshot.state, command);
+        } catch {
+            throw new ServiceError(
+                409,
+                'invalid_state',
+                serverCopy.theWorkspaceChangedOnAnotherDevice,
+            );
+        }
+        if (command.type === 'decision') {
+            const decision = next.decisions.find((d) => d.image_id === command.decision.image_id)!;
+            this.repository.saveDecision(
+                account.id,
+                datasetId,
+                { ...decision, updated_at: new Date().toISOString() },
+                snapshot.revision + 1,
+            );
+        } else if (command.type === 'revert')
+            this.repository.deleteDecision(account.id, datasetId, command.image_id);
+        else this.repository.undo(account.id, datasetId);
+        this.repository.setRereview(account.id, datasetId, next.rereview);
     }
 
     export(account: Account) {
