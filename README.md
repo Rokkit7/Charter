@@ -64,8 +64,11 @@ For real data, run `npm run server:manage -- setup admin@example.org` instead of
     - Lo et al. (74 terms, `lo` v2022) — [paper](https://doi.org/10.1111/cgf.14559), [coding data](https://osf.io/download/q9n8m/)
 - Accounts with `admin` and `labeler` roles; admins manage the team in the app
 - Personal export and an admin-only team export (one line per account and image)
+- A sign-in page that remembers the servers you have used, checks each one's health live (online with response time, or not responding), and lets you add or forget servers instead of retyping addresses
+- A Review labels page that shows exactly what an export will contain, with filters, downloads, and a per-chart **Revert decision** that sends a chart to a re-review queue (shown on the main page as its own queue and progress); admins can also compare reviewers per image and spot disagreements
 - Automatic discovery of a dataset imported after sign-in
-- Light and dark themes, reduced-motion support and screen-reader labels
+- Light and dark themes, six accent colors, reduced-motion support and screen-reader labels
+- Keyboard shortcuts on the web: ← No Chart, → Chart, ↑ Pitfalls, H High Quality, Z undo
 - A built-in demo mode with synthetic images, no server needed
 
 ## Project layout
@@ -108,7 +111,7 @@ An installable Android APK can be built with EAS: `npx eas-cli@latest build --pr
 
 ## Exported data
 
-**Settings → Export** gives `metadata.jsonl`, one JSON object per labeled image:
+**Settings → Review labels → Download** gives `metadata.jsonl`, one JSON object per labeled image:
 
 ```json
 {
