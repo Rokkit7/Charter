@@ -1,24 +1,19 @@
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
 import { Button } from '@/components/labeling/controls';
 import { LoadingState } from '@/components/feedback/loading-state';
 import { submitCredentials } from '@/components/forms/credential-form';
 import { copy } from '@/content/en';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useThemedStyles } from '@/ui/use-themed-styles';
 import { createStyles } from './sign-in-screen.styles';
 import type { SignInFormModel } from './use-sign-in-form';
 export function SignInFeedback({ form }: { form: SignInFormModel }) {
     const styles = useThemedStyles(createStyles);
+    useErrorToast(form.error);
     return (
-        <>
-            <View style={styles.connectionSlot}>
-                {form.busy && <LoadingState label={copy.connectingWorkspace} compact />}
-            </View>
-            {!!form.error && (
-                <Text accessibilityLiveRegion="polite" style={styles.error}>
-                    {form.error}
-                </Text>
-            )}
-        </>
+        <View style={styles.connectionSlot}>
+            {form.busy && <LoadingState label={copy.connectingWorkspace} compact />}
+        </View>
     );
 }
 export function SignInActions({ form }: { form: SignInFormModel }) {
