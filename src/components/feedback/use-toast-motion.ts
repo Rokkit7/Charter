@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, useWindowDimensions } from 'react-native';
-import { motion } from '@/ui/tokens';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 
-export function useToastMotion(onDismiss: () => void) {
+/** `lifetime` is how long the toast stays; leave it out to keep the toast until dismissed. */
+type MotionOptions = { fromTop?: boolean; lifetime?: number };
+
+export function useToastMotion(
+    onDismiss: () => void,
+    { fromTop = false, lifetime }: MotionOptions = {},
+) {
+    // Slides away the way it arrived: down for bottom notices, up for top ones.
+    const rise = fromTop ? -1 : 1;
     const { width } = useWindowDimensions();
     const reduced = useReducedMotion();
-    const [offset] = useState(() => new Animated.ValueXY({ x: 0, y: 30 }));
+    const [offset] = useState(() => new Animated.ValueXY({ x: 0, y: 30 * rise }));
     const [opacity] = useState(() => new Animated.Value(0));
     const closing = useRef(false);
     const dismiss = useCallback(
@@ -20,7 +27,7 @@ export function useToastMotion(onDismiss: () => void) {
                     useNativeDriver: false,
                 }),
                 Animated.timing(offset, {
-                    toValue: { x: direction * width, y: direction ? 0 : 16 },
+                    toValue: { x: direction * width, y: direction ? 0 : 16 * rise },
                     duration: reduced ? 0 : 190,
                     useNativeDriver: false,
                 }),
@@ -28,7 +35,7 @@ export function useToastMotion(onDismiss: () => void) {
                 if (finished) onDismiss();
             });
         },
-        [offset, opacity, onDismiss, reduced, width],
+        [offset, opacity, onDismiss, reduced, rise, width],
     );
     useEffect(() => {
         const animation = Animated.parallel([
@@ -45,12 +52,12 @@ export function useToastMotion(onDismiss: () => void) {
             }),
         ]);
         animation.start();
-        const timer = setTimeout(() => dismiss(), motion.toastLifetime);
+        const timer = lifetime === undefined ? undefined : setTimeout(() => dismiss(), lifetime);
         return () => {
             clearTimeout(timer);
             animation.stop();
         };
-    }, [dismiss, offset, opacity, reduced]);
+    }, [dismiss, lifetime, offset, opacity, reduced]);
     // PanResponder stores event handlers; dismiss reads its lock only on an interaction.
     /* eslint-disable react-hooks/refs */
     const pan = useMemo(

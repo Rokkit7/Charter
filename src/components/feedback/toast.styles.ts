@@ -19,5 +19,7 @@ export const styles = StyleSheet.create({
         elevation: 12,
     },
     message: { flex: 1, fontSize: 13, lineHeight: 19 },
+    action: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },
+    actionText: { fontSize: 14, fontWeight: '700' },
     close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });
