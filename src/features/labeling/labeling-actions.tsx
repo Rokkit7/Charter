@@ -8,24 +8,13 @@ export function LabelingActions({ model }: { model: LabelingScreenModel }) {
     const styles = useThemedStyles(createStyles);
     const { width } = useWindowDimensions();
     const voteSize = width < 360 ? 48 : 62;
-    const {
-        store,
-        transitioning,
-        completed,
-        canDecide,
-        perform,
-        openPitfalls,
-        celebration,
-        blocked,
-        activeSheet,
-        fullscreen,
-    } = model;
+    const { store, canUndo, canDecide, perform, openPitfalls, celebration } = model;
     return (
         <View style={styles.actions}>
             <IconButton
                 label={copy.undoLastDecision}
                 icon="undo"
-                disabled={blocked || !completed || !!activeSheet || transitioning || fullscreen}
+                disabled={!canUndo}
                 onPress={() => void store.undo()}
                 size={44}
             />
@@ -37,15 +26,6 @@ export function LabelingActions({ model }: { model: LabelingScreenModel }) {
                 disabled={!canDecide}
                 onPress={() => perform('no_chart')}
                 size={voteSize}
-            />
-            <IconButton
-                label={copy.pitfalls}
-                showLabel
-                icon="pitfalls"
-                tone="secondary"
-                disabled={!canDecide}
-                onPress={openPitfalls}
-                size={48}
             />
             <IconButton
                 label={copy.chart}
@@ -65,6 +45,15 @@ export function LabelingActions({ model }: { model: LabelingScreenModel }) {
                 onPress={() => perform('quality')}
                 size={48}
                 celebration={celebration}
+            />
+            <IconButton
+                label={copy.pitfalls}
+                showLabel
+                icon="pitfalls"
+                tone="secondary"
+                disabled={!canDecide}
+                onPress={openPitfalls}
+                size={48}
             />
         </View>
     );

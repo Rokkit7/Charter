@@ -34,6 +34,13 @@ function QueueSummary({ model }: { model: LabelingScreenModel }) {
             <Text style={styles.body}>
                 {complete ? copy.completedHint : copy.skippedImagesHint(store.skipped.length)}
             </Text>
+            {store.rereviewCount > 0 && !model.rereviewing && (
+                <View style={styles.restore}>
+                    <Button onPress={() => store.setQueueMode('rereview')}>
+                        {copy.startReReview}
+                    </Button>
+                </View>
+            )}
             {store.skipped.length > 0 && (
                 <View style={styles.restore}>
                     <Button tone="secondary" onPress={store.restoreSkipped}>

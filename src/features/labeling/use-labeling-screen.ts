@@ -22,9 +22,16 @@ export function useLabelingScreen() {
     const { current, state, taxonomy, interactionBlocked: blocked, queue, ready, images } = store;
     const currentId = current?.id;
     const preview = loaded?.id === currentId ? loaded?.source : undefined;
-    const completed = state.decisions.length;
+    // Charts sent back for re-review were reviewed once, so new-chart progress does not dip.
+    const completed = state.decisions.length + state.rereview.length;
+    const rereviewing = store.queueMode === 'rereview';
+    const progress = rereviewing
+        ? { completed: store.rereviewProgress.answered, total: store.rereviewProgress.total }
+        : { completed, total: images.length };
     const activeSheet = sheet && sheet.imageId === current?.id ? sheet : null;
     const canDecide = !blocked && preview != null && !activeSheet && !transitioning && !fullscreen;
+    const canUndo =
+        !blocked && state.decisions.length > 0 && !activeSheet && !transitioning && !fullscreen;
     const openPitfalls = () => {
         if (canDecide && current) setSheet({ imageId: current.id, taxonomy });
     };
@@ -54,8 +61,11 @@ export function useLabelingScreen() {
         ready,
         images,
         completed,
+        progress,
+        rereviewing,
         activeSheet,
         canDecide,
+        canUndo,
         openPitfalls,
         perform,
         fullscreen,

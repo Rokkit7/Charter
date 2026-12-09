@@ -1,10 +1,19 @@
 import { styles } from './labeling-progress.styles';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { copy } from '@/content/en';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/providers/theme-provider';
 
-export function LabelingProgress({ completed, total }: { completed: number; total: number }) {
+export function LabelingProgress({
+    completed,
+    total,
+    caption = copy.reviewedCaption,
+}: {
+    completed: number;
+    total: number;
+    caption?: string;
+}) {
     const { colors } = useTheme();
     const reduced = useReducedMotion();
     const [value] = useState(() => new Animated.Value(completed));
@@ -26,7 +35,7 @@ export function LabelingProgress({ completed, total }: { completed: number; tota
     return (
         <View style={styles.host}>
             <View style={styles.row}>
-                <Text style={{ color: colors.muted, fontSize: 13 }}>
+                <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>
                     <Text
                         style={{
                             color: colors.primary,
@@ -36,7 +45,7 @@ export function LabelingProgress({ completed, total }: { completed: number; tota
                     >
                         {Math.round(displayed)}
                     </Text>{' '}
-                    / {total} reviewed
+                    / {total} {caption}
                 </Text>
                 <Text
                     testID="progress-percent"
@@ -44,6 +53,7 @@ export function LabelingProgress({ completed, total }: { completed: number; tota
                         color: colors.muted,
                         fontSize: 12,
                         fontWeight: '600',
+                        fontVariant: ['tabular-nums'],
                     }}
                 >
                     {total ? Math.round((displayed / total) * 100) : 0}%
